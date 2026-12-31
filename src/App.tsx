@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   MapPin,
@@ -18,8 +18,15 @@ import {
 import { MedicalCross } from './components/MedicalCross';
 import { MedicineThumb } from './components/MedicineThumb';
 import { PillStrip } from './components/PillStrip';
+import { QrCodeSection } from './components/QrCodeSection';
 
 type StockFilter = 'all' | 'in' | 'out' | 'rx';
+
+function readScanMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('view') === 'scan' || window.location.hash === '#scan';
+}
 
 function cleanDigits(value: string): string {
   return value.replace(/\D/g, '');
@@ -28,6 +35,24 @@ function cleanDigits(value: string): string {
 export default function App() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
+  const [scanMode, setScanMode] = useState<boolean>(readScanMode);
+
+  useEffect(() => {
+    const sync = () => setScanMode(readScanMode());
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, []);
+
+  const openScanMode = () => {
+    setScanMode(true);
+    const nextUrl = `${window.location.pathname}?view=scan`;
+    window.history.pushState({}, '', nextUrl);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   const shop = SHOP_DATA;
   const medicines = MEDICINES_DATA;
@@ -65,7 +90,7 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#d4e4dc]">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
-            href="#top"
+            href={scanMode ? '#medicines' : '#top'}
             className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#072e23] whitespace-nowrap shrink-0"
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -75,7 +100,7 @@ export default function App() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#466159]"
+            className={`${scanMode ? 'flex gap-4 sm:gap-7' : 'hidden md:flex gap-7'} items-center text-xs sm:text-sm font-medium text-[#466159]`}
           >
             <a
               href="#medicines"
@@ -95,26 +120,39 @@ export default function App() {
             >
               Shop Details
             </a>
-            <a
-              href="#contact"
-              className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
-            >
-              Contact
-            </a>
+            {!scanMode && (
+              <>
+                <a
+                  href="#qr-code"
+                  className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
+                >
+                  QR Code
+                </a>
+                <a
+                  href="#contact"
+                  className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Contact
+                </a>
+              </>
+            )}
           </nav>
 
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="px-4 py-2 text-sm font-semibold text-white bg-[#0b6b4f] hover:bg-[#08563f] rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            Directions
-          </a>
+          {!scanMode && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="px-4 py-2 text-sm font-semibold text-white bg-[#0b6b4f] hover:bg-[#08563f] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Directions
+            </a>
+          )}
         </div>
       </header>
 
-      {/* Hero Section */}
+      {/* Hero Section (hidden in QR scan mode so only Medicines, Doctors & Shop Details show) */}
+      {!scanMode && (
       <section
         id="top"
         className="bg-[#072e23] text-white pt-14 sm:pt-20 overflow-hidden"
@@ -175,8 +213,9 @@ export default function App() {
           />
         </svg>
       </section>
+      )}
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-14 sm:py-16 space-y-20">
+      <main className={`flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 ${scanMode ? 'py-8 sm:py-10 space-y-12' : 'py-14 sm:py-16 space-y-20'}`}>
         {/* Medicines Catalog */}
         <section id="medicines" className="scroll-mt-20">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
@@ -454,81 +493,95 @@ export default function App() {
           </div>
         </section>
 
-        {/* Contact Section */}
-        <section id="contact" className="scroll-mt-20">
-          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <h2 className="text-2xl font-bold text-[#072e23] tracking-tight">
-                Contact {shop.name}
-              </h2>
-              <p className="text-sm text-[#466159] mt-1">
-                Visit our counter directly or use directions below for store navigation.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              {phoneDigits && (
-                <a
-                  href={`tel:${phoneDigits}`}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <Phone className="w-4 h-4" aria-hidden="true" />
-                  Call {shop.phone}
-                </a>
-              )}
-              {waUrl && (
-                <a
-                  href={waUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                  WhatsApp
-                </a>
-              )}
-              <a
-                href={mapsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#d92d38] hover:bg-[#be222c] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-              >
-                <MapPin className="w-4 h-4" aria-hidden="true" />
-                Get Directions
-              </a>
-            </div>
-          </div>
-        </section>
+        {/* Full-site sections hidden in QR scan mode */}
+        {!scanMode && (
+          <>
+            {/* Contact Section */}
+            <section id="contact" className="scroll-mt-20">
+              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div>
+                  <h2 className="text-2xl font-bold text-[#072e23] tracking-tight">
+                    Contact {shop.name}
+                  </h2>
+                  <p className="text-sm text-[#466159] mt-1">
+                    Visit our counter directly or use directions below for store navigation.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  {phoneDigits && (
+                    <a
+                      href={`tel:${phoneDigits}`}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <Phone className="w-4 h-4" aria-hidden="true" />
+                      Call {shop.phone}
+                    </a>
+                  )}
+                  {waUrl && (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                      WhatsApp
+                    </a>
+                  )}
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#d92d38] hover:bg-[#be222c] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    <MapPin className="w-4 h-4" aria-hidden="true" />
+                    Get Directions
+                  </a>
+                </div>
+              </div>
+            </section>
 
-        {/* Terms & Conditions */}
-        <section id="terms" className="scroll-mt-20">
-          <div className="mb-6">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight">
-              Terms &amp; Conditions
-            </h2>
-            <p className="text-sm text-[#466159] mt-1">
-              Important information for customers visiting {shop.name}.
-            </p>
-          </div>
+            {/* Printable QR Code opening focused Scan View */}
+            <QrCodeSection
+              shopName={shop.name}
+              hours={shop.hours}
+              address={shop.address}
+              onPreviewScan={openScanMode}
+            />
 
-          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-            {TERMS_ITEMS.map((item, idx) => (
-              <div key={item.title} className="space-y-1.5">
-                <h3 className="text-sm font-bold text-[#072e23]">
-                  <span className="font-mono text-[#0b6b4f] mr-1.5 tabular-nums">
-                    {String(idx + 1).padStart(2, '0')}.
-                  </span>
-                  {item.title}
-                </h3>
-                <p className="text-sm text-[#466159] leading-relaxed">
-                  {item.body}
+            {/* Terms & Conditions */}
+            <section id="terms" className="scroll-mt-20">
+              <div className="mb-6">
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight">
+                  Terms &amp; Conditions
+                </h2>
+                <p className="text-sm text-[#466159] mt-1">
+                  Important information for customers visiting {shop.name}.
                 </p>
               </div>
-            ))}
-          </div>
-        </section>
+
+              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
+                {TERMS_ITEMS.map((item, idx) => (
+                  <div key={item.title} className="space-y-1.5">
+                    <h3 className="text-sm font-bold text-[#072e23]">
+                      <span className="font-mono text-[#0b6b4f] mr-1.5 tabular-nums">
+                        {String(idx + 1).padStart(2, '0')}.
+                      </span>
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-[#466159] leading-relaxed">
+                      {item.body}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
       </main>
 
-      {/* Customer-only Footer (no Owner Panel link) */}
+      {/* Customer-only Footer (minimal in QR scan mode) */}
+      {!scanMode && (
       <footer className="bg-[#072e23] text-[#cbe3d8] py-8 px-5 sm:px-8 mt-auto">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
           <div>
@@ -545,6 +598,9 @@ export default function App() {
             <a href="#shop-details" className="hover:text-white transition-colors whitespace-nowrap">
               Shop Details
             </a>
+            <a href="#qr-code" className="hover:text-white transition-colors whitespace-nowrap">
+              QR Code
+            </a>
             <a href="#contact" className="hover:text-white transition-colors whitespace-nowrap">
               Contact
             </a>
@@ -554,6 +610,7 @@ export default function App() {
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }
