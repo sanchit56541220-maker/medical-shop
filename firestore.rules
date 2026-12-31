@@ -1,0 +1,258 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny everything not explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'sanchit56541220@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (no existing() / diff() inside)
+    // ---------------------------------------------------------
+    function isValidShop(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'name', 'owner', 'address', 'phone', 'whatsapp', 'hours',
+          'gst', 'licences', 'pharmacist', 'regno',
+          'consent', 'hospital', 'demo', 'hasPhoto',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'owner', 'address', 'phone', 'whatsapp', 'hours',
+          'gst', 'licences', 'pharmacist', 'regno',
+          'consent', 'hospital', 'demo', 'hasPhoto',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.owner is string && data.owner.size() <= 120 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.whatsapp is string && data.whatsapp.size() <= 30 &&
+        data.hours is string && data.hours.size() <= 120 &&
+        data.gst is string && data.gst.size() <= 30 &&
+        data.licences is string && data.licences.size() <= 500 &&
+        data.pharmacist is string && data.pharmacist.size() <= 120 &&
+        data.regno is string && data.regno.size() <= 80 &&
+        data.consent is bool &&
+        data.hospital is bool &&
+        data.demo is bool &&
+        data.hasPhoto is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMedicine(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'name', 'generic', 'brand', 'maker', 'use',
+          'qty', 'mrp', 'ptr', 'ptc', 'rx',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'generic', 'brand', 'maker', 'use',
+          'qty', 'mrp', 'ptr', 'ptc', 'rx',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.generic is string && data.generic.size() <= 160 &&
+        data.brand is string && data.brand.size() <= 100 &&
+        data.maker is string && data.maker.size() <= 120 &&
+        data.use is string && data.use.size() <= 240 &&
+        data.qty is number && data.qty >= 0 && data.qty <= 10000000 &&
+        data.mrp is string && data.mrp.size() <= 20 &&
+        data.ptr is string && data.ptr.size() <= 20 &&
+        data.ptc is string && data.ptc.size() <= 20 &&
+        data.rx is string && (data.rx == 'Yes' || data.rx == 'No') &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return data is map &&
+        data.keys().hasAll(['dataUrl', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dataUrl', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.dataUrl is string &&
+        data.dataUrl.size() >= 10 &&
+        data.dataUrl.size() <= 150000 &&
+        data.dataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*') &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Admins collection (read own record only; no client writes)
+    // ---------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Shops collection (canonical public storefront: /shops/default)
+    // ---------------------------------------------------------
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && shopId == 'default';
+      allow list: if false;
+
+      allow create: if
+        isValidId(shopId) &&
+        shopId == 'default' &&
+        isSignedIn() &&
+        isValidShop(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if
+        isValidId(shopId) &&
+        shopId == 'default' &&
+        isSignedIn() &&
+        isValidShop(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'owner', 'address', 'phone', 'whatsapp', 'hours',
+          'gst', 'licences', 'pharmacist', 'regno',
+          'consent', 'hospital', 'demo', 'hasPhoto', 'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if
+        isValidId(shopId) &&
+        shopId == 'default' &&
+        isAdmin();
+
+      // ---------------------------------------------------------
+      // Medicines subcollection (publicly readable inventory catalog)
+      // ---------------------------------------------------------
+      match /medicines/{medicineId} {
+        allow get: if isValidId(shopId) && shopId == 'default' && isValidId(medicineId);
+        allow list: if shopId == 'default';
+
+        allow create: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          isValidId(medicineId) &&
+          isSignedIn() &&
+          isValidMedicine(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isAdmin() &&
+          existsAfter(/databases/$(database)/documents/shops/$(shopId));
+
+        allow update: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          isValidId(medicineId) &&
+          isSignedIn() &&
+          isValidMedicine(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'generic', 'brand', 'maker', 'use',
+              'qty', 'mrp', 'ptr', 'ptc', 'rx', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['qty', 'updatedAt'])
+          ) &&
+          isAdmin();
+
+        allow delete: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          isValidId(medicineId) &&
+          isAdmin();
+      }
+
+      // ---------------------------------------------------------
+      // Shop assets subcollection (pharmacist photo — consent gated)
+      // ---------------------------------------------------------
+      match /assets/{assetId} {
+        allow get: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          assetId == 'pharmacist_photo' &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/shops/$(shopId)).data.consent == true
+          );
+
+        allow list: if false;
+
+        allow create: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          assetId == 'pharmacist_photo' &&
+          isSignedIn() &&
+          isValidAsset(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isAdmin() &&
+          existsAfter(/databases/$(database)/documents/shops/$(shopId));
+
+        allow update: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          assetId == 'pharmacist_photo' &&
+          isSignedIn() &&
+          isValidAsset(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']) &&
+          isAdmin();
+
+        allow delete: if
+          isValidId(shopId) &&
+          shopId == 'default' &&
+          assetId == 'pharmacist_photo' &&
+          isAdmin();
+      }
+    }
+  }
+}

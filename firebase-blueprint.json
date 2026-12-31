@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "Medical store public storefront details, licences, pharmacist metadata, and display toggles.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Medical store display name"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Drug licence holder name"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Full shop postal address"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Public shop phone number"
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Public shop WhatsApp number"
+        },
+        "hours": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Opening hours text"
+        },
+        "gst": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Shop GSTIN identifier"
+        },
+        "licences": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Drug licence numbers (e.g., Form 20 and Form 21)"
+        },
+        "pharmacist": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Registered pharmacist name"
+        },
+        "regno": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Pharmacist registration number"
+        },
+        "consent": {
+          "type": "boolean",
+          "description": "Whether pharmacist consented to displaying their photo publicly"
+        },
+        "hospital": {
+          "type": "boolean",
+          "description": "Hospital pharmacy mode showing PTR and PTC rates"
+        },
+        "demo": {
+          "type": "boolean",
+          "description": "Whether to display the sample information notice banner"
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "Whether a pharmacist photo asset exists"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the verified owner who created the shop document"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "address",
+        "phone",
+        "whatsapp",
+        "hours",
+        "gst",
+        "licences",
+        "pharmacist",
+        "regno",
+        "consent",
+        "hospital",
+        "demo",
+        "hasPhoto",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Individual medicine inventory record stored in the shop medicines subcollection.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Medicine name and strength"
+        },
+        "generic": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Salt / generic composition"
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Brand name"
+        },
+        "maker": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Manufacturer / company name"
+        },
+        "use": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "General indication / usage description"
+        },
+        "qty": {
+          "type": "number",
+          "description": "Current stock quantity (>= 0)"
+        },
+        "mrp": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Maximum Retail Price in INR"
+        },
+        "ptr": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Price to Retailer (hospital mode)"
+        },
+        "ptc": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Price to Customer / Patient (hospital mode)"
+        },
+        "rx": {
+          "type": "string",
+          "enum": ["Yes", "No"],
+          "description": "Whether prescription is required"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the verified owner who created the entry"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "name",
+        "generic",
+        "brand",
+        "maker",
+        "use",
+        "qty",
+        "mrp",
+        "ptr",
+        "ptc",
+        "rx",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShopAsset": {
+      "title": "ShopAsset",
+      "description": "Compact image asset (compressed pharmacist portrait data URL) stored separately from the main shop document.",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 150000,
+          "pattern": "^data:image\\/(jpeg|jpg|png|webp);base64,",
+          "description": "Resized image data URL"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the verified owner"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "dataUrl",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator role record keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the admin grant is active"
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin allowlist documents checked by security rules."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Public storefront configuration and regulatory shop details (canonical ID: default)."
+    },
+    "/shops/{shopId}/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Publicly readable medicine inventory catalog managed solely by verified store admins."
+    },
+    "/shops/{shopId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/ShopAsset" },
+      "description": "Compact shop media assets (canonical ID: pharmacist_photo)."
+    }
+  }
+}

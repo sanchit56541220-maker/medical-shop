@@ -1,0 +1,6 @@
+{
+  "name": "MedDesk — Medical Store & Owner Panel",
+  "description": "Public medical store stock finder and shop owner admin panel with live Firebase sync, CSV import/export, printable QR code poster, and standalone HTML export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
