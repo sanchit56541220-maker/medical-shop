@@ -107,7 +107,7 @@ export function MedicineThumb({ name, image, artKey }: MedicineThumbProps) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#eef3ef] border border-[#e3ede7] mb-4">
+    <div className="w-20 h-[60px] sm:w-24 sm:h-[72px] shrink-0 overflow-hidden rounded-lg bg-[#eef3ef] border border-[#e3ede7]">
       {image && !failed ? (
         <img
           src={image}
@@ -115,7 +115,7 @@ export function MedicineThumb({ name, image, artKey }: MedicineThumbProps) {
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
         />
       ) : (
         <CustomPackArt artKey={artKey ?? 'metformin'} />

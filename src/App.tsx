@@ -17,10 +17,12 @@ import {
 } from './data/catalog';
 import { MedicalCross } from './components/MedicalCross';
 import { MedicineThumb } from './components/MedicineThumb';
-import { PillStrip } from './components/PillStrip';
 import { QrCodeSection } from './components/QrCodeSection';
 
 type StockFilter = 'all' | 'in' | 'out' | 'rx';
+
+const INITIAL_VISIBLE_MEDS = 4;
+const LOAD_MORE_STEP = 4;
 
 function readScanMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -35,6 +37,7 @@ function cleanDigits(value: string): string {
 export default function App() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MEDS);
   const [scanMode, setScanMode] = useState<boolean>(readScanMode);
 
   useEffect(() => {
@@ -71,6 +74,14 @@ export default function App() {
     () => medicines.filter((m) => m.qty > 0).length,
     [medicines],
   );
+  const outOfStockTotal = useMemo(
+    () => medicines.filter((m) => m.qty <= 0).length,
+    [medicines],
+  );
+  const rxTotal = useMemo(
+    () => medicines.filter((m) => m.rx === 'Yes').length,
+    [medicines],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,23 +95,29 @@ export default function App() {
     });
   }, [medicines, query, filter]);
 
+  const visibleMedicines = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
+  const remainingCount = Math.max(0, filtered.length - visibleMedicines.length);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f2f7f4] text-[#0f261f]">
       {/* Clean 3-zone Top Navigation (Customer-only — no Owner Panel) */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#d4e4dc]">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href={scanMode ? '#medicines' : '#top'}
-            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#072e23] whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 text-[15px] sm:text-lg font-bold tracking-tight text-[#072e23] whitespace-nowrap shrink-0"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            <MedicalCross className="w-5 h-5 shrink-0" />
+            <MedicalCross className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
             <span>{shop.name}</span>
           </a>
 
           <nav
             aria-label="Primary navigation"
-            className={`${scanMode ? 'flex gap-4 sm:gap-7' : 'hidden md:flex gap-7'} items-center text-xs sm:text-sm font-medium text-[#466159]`}
+            className={`${scanMode ? 'flex gap-3.5 sm:gap-7' : 'hidden md:flex gap-7'} items-center text-xs sm:text-sm font-medium text-[#466159]`}
           >
             <a
               href="#medicines"
@@ -143,7 +160,7 @@ export default function App() {
               href={mapsUrl}
               target="_blank"
               rel="noreferrer"
-              className="px-4 py-2 text-sm font-semibold text-white bg-[#0b6b4f] hover:bg-[#08563f] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-semibold text-white bg-[#0b6b4f] hover:bg-[#08563f] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Directions
             </a>
@@ -155,45 +172,41 @@ export default function App() {
       {!scanMode && (
       <section
         id="top"
-        className="bg-[#072e23] text-white pt-14 sm:pt-20 overflow-hidden"
+        className="bg-[#072e23] text-white pt-9 sm:pt-18 overflow-hidden"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch pb-10 sm:pb-14">
-          <div className="lg:col-span-7 flex flex-col justify-center">
-            <p className="text-sm text-[#9ccab6] mb-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pb-7 sm:pb-12">
+          <div className="max-w-2xl flex flex-col justify-center">
+            <p className="text-xs sm:text-sm text-[#9ccab6] mb-2 sm:mb-3">
               {shop.hours}
               <span aria-hidden="true"> · </span>
               <span>Main Market Road</span>
             </p>
-            <h1 className="text-[clamp(2.2rem,4.6vw,3.6rem)] font-bold leading-[1.12] tracking-[-0.02em] text-white mb-5 max-w-xl">
+            <h1 className="text-[clamp(1.65rem,4.4vw,3.3rem)] font-bold leading-[1.15] tracking-[-0.02em] text-white mb-3 sm:mb-4">
               {shop.name}
             </h1>
-            <p className="text-base sm:text-lg text-[#cbe3d8] leading-relaxed max-w-lg mb-8">
+            <p className="text-[13.5px] sm:text-base text-[#cbe3d8] leading-relaxed max-w-xl mb-6 sm:mb-7">
               Check medicine availability, salt composition, general use, consulting doctor timings, and store details before visiting the counter.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <a
                 href="#medicines"
-                className="px-6 py-3 bg-[#d92d38] hover:bg-[#be222c] text-white font-semibold text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="px-4 sm:px-6 py-2.5 sm:py-3 bg-[#d92d38] hover:bg-[#be222c] text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Search Medicines
               </a>
               <a
                 href="#doctors"
-                className="px-6 py-3 border border-white/30 hover:border-white/60 text-white font-semibold text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="px-4 sm:px-6 py-2.5 sm:py-3 border border-white/30 hover:border-white/60 text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 View Doctors
               </a>
             </div>
           </div>
-
-          <div className="lg:col-span-5 flex items-center justify-center lg:justify-end">
-            <PillStrip />
-          </div>
         </div>
 
         {/* Continuous ECG heartbeat line */}
         <svg
-          className="w-full h-14 block"
+          className="w-full h-10 sm:h-14 block"
           viewBox="0 0 1400 56"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -215,67 +228,114 @@ export default function App() {
       </section>
       )}
 
-      <main className={`flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 ${scanMode ? 'py-8 sm:py-10 space-y-12' : 'py-14 sm:py-16 space-y-20'}`}>
+      <main className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 ${scanMode ? 'py-6 sm:py-10 space-y-10 sm:space-y-12' : 'py-8 sm:py-14 space-y-12 sm:space-y-18'}`}>
         {/* Medicines Catalog */}
-        <section id="medicines" className="scroll-mt-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight">
-                Medicines
-              </h2>
-              <p className="text-sm text-[#466159] mt-1 tabular-nums">
-                {`${filtered.length} shown · ${inStockTotal} of ${medicines.length} in stock · Updated ${shop.updatedLabel}`}
-              </p>
-            </div>
-
-            <div
-              role="tablist"
-              aria-label="Filter medicines by stock status"
-              className="inline-flex items-center gap-1 p-1 bg-[#e1ede7] rounded-lg self-start md:self-auto"
-            >
-              {(
-                [
-                  ['all', 'All'],
-                  ['in', 'In Stock'],
-                  ['out', 'Out of Stock'],
-                  ['rx', 'Rx Required'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === key}
-                  onClick={() => setFilter(key)}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    filter === key
-                      ? 'bg-white text-[#072e23] shadow-xs'
-                      : 'text-[#466159] hover:text-[#072e23]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+        <section id="medicines" className="scroll-mt-18">
+          <div className="mb-4 sm:mb-5">
+            <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
+              Medicines
+            </h2>
+            <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 tabular-nums">
+              {`Showing ${visibleMedicines.length} of ${filtered.length} · ${inStockTotal} of ${medicines.length} in stock · Updated ${shop.updatedLabel}`}
+            </p>
           </div>
 
-          <div className="relative max-w-xl mb-8">
+          <div
+            role="tablist"
+            aria-label="Filter medicines by stock status"
+            className="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-5"
+          >
+            {(
+              [
+                {
+                  key: 'all',
+                  label: 'All',
+                  count: medicines.length,
+                  dot: 'bg-[#072e23]',
+                  active: 'bg-[#072e23] border-[#072e23] text-white shadow-sm',
+                },
+                {
+                  key: 'in',
+                  label: 'In Stock',
+                  count: inStockTotal,
+                  dot: 'bg-[#0b6b4f]',
+                  active: 'bg-[#0b6b4f] border-[#0b6b4f] text-white shadow-sm',
+                },
+                {
+                  key: 'out',
+                  label: 'Out of Stock',
+                  count: outOfStockTotal,
+                  dot: 'bg-[#c2242f]',
+                  active: 'bg-[#c2242f] border-[#c2242f] text-white shadow-sm',
+                },
+                {
+                  key: 'rx',
+                  label: 'Rx Required',
+                  count: rxTotal,
+                  dot: 'bg-[#b36b00]',
+                  active: 'bg-[#9a5c00] border-[#9a5c00] text-white shadow-sm',
+                },
+              ] as const
+            ).map((item) => {
+              const isActive = filter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    setFilter(item.key);
+                    setVisibleCount(INITIAL_VISIBLE_MEDS);
+                  }}
+                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-[12.5px] sm:text-sm font-semibold rounded-xl border transition-all whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                    isActive
+                      ? item.active
+                      : 'bg-white border-[#c2d8cd] text-[#0f261f] hover:border-[#0b6b4f] hover:bg-[#e9f4ee] shadow-2xs'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isActive ? 'bg-white' : item.dot
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{item.label}</span>
+                  <span
+                    className={`text-[11px] sm:text-xs font-medium ${
+                      isActive ? 'text-white/85' : 'text-[#557068]'
+                    }`}
+                  >
+                    ({item.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative max-w-xl mb-6 sm:mb-7">
             <Search
-              className="w-4 h-4 text-[#466159] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#466159] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setVisibleCount(INITIAL_VISIBLE_MEDS);
+              }}
               placeholder="Search medicine name, salt, brand, or illness"
               aria-label="Search medicines"
-              className="w-full pl-11 pr-10 py-3 bg-white border border-[#c7dbd1] rounded-xl text-[15px] text-[#0f261f] placeholder:text-[#6c857d] focus:border-[#0b6b4f] focus:outline-none"
+              className="w-full pl-10 pr-10 py-2.5 sm:py-3 bg-white border border-[#c7dbd1] rounded-xl text-[13.5px] sm:text-[15px] text-[#0f261f] placeholder:text-[#6c857d] focus:border-[#0b6b4f] focus:outline-none"
             />
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  setVisibleCount(INITIAL_VISIBLE_MEDS);
+                }}
                 aria-label="Clear search"
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#466159] hover:text-[#072e23] cursor-pointer"
               >
@@ -297,6 +357,7 @@ export default function App() {
                 onClick={() => {
                   setQuery('');
                   setFilter('all');
+                  setVisibleCount(INITIAL_VISIBLE_MEDS);
                 }}
                 className="px-4 py-2 text-sm font-semibold border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] rounded-lg transition-colors cursor-pointer"
               >
@@ -304,118 +365,152 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filtered.map((med) => {
-                const inStock = med.qty > 0;
-                return (
-                  <article
-                    key={med.id}
-                    className="group bg-white border border-[#d4e4dc] rounded-2xl p-5 flex flex-col transition-transform duration-150 hover:-translate-y-0.5"
-                  >
-                    <MedicineThumb
-                      name={med.name}
-                      image={med.image}
-                      artKey={med.artKey}
-                    />
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                {visibleMedicines.map((med) => {
+                  const inStock = med.qty > 0;
+                  return (
+                    <article
+                      key={med.id}
+                      className="group bg-white border border-[#d4e4dc] rounded-2xl p-3.5 sm:p-5 flex flex-col transition-transform duration-150 hover:-translate-y-0.5"
+                    >
+                      <div className="flex items-start gap-3 sm:gap-3.5 mb-3">
+                        <MedicineThumb
+                          name={med.name}
+                          image={med.image}
+                          artKey={med.artKey}
+                        />
 
-                    <div className="flex items-center justify-between gap-2 text-xs font-semibold mb-1.5">
-                      <span
-                        className={`tabular-nums ${
-                          inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'
-                        }`}
-                      >
-                        {inStock ? `In stock · ${med.qty} units` : 'Out of stock'}
-                      </span>
-                      {med.rx === 'Yes' && (
-                        <span className="text-[#8a5300]">Rx required</span>
-                      )}
-                    </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold mb-0.5 sm:mb-1">
+                            <span
+                              className={`tabular-nums ${
+                                inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'
+                              }`}
+                            >
+                              {inStock ? `In stock · ${med.qty} units` : 'Out of stock'}
+                            </span>
+                            {med.rx === 'Yes' && (
+                              <span className="text-[#8a5300]">Rx required</span>
+                            )}
+                          </div>
 
-                    <h3 className="text-lg font-bold text-[#072e23] leading-snug mb-3">
-                      {med.name}
-                    </h3>
+                          <h3 className="text-[14.5px] sm:text-[17px] font-bold text-[#072e23] leading-snug">
+                            {med.name}
+                          </h3>
+                        </div>
+                      </div>
 
-                    <dl className="border-t border-[#ebf2ee] pt-3 space-y-1.5 text-sm text-[#466159]">
-                      <div className="flex gap-2">
-                        <dt className="font-semibold text-[#0f261f] shrink-0 w-18">Salt</dt>
-                        <dd className="min-w-0 break-words">{med.generic}</dd>
-                      </div>
-                      <div className="flex gap-2">
-                        <dt className="font-semibold text-[#0f261f] shrink-0 w-18">Brand</dt>
-                        <dd className="min-w-0 break-words">{med.brand}</dd>
-                      </div>
-                      <div className="flex gap-2">
-                        <dt className="font-semibold text-[#0f261f] shrink-0 w-18">Company</dt>
-                        <dd className="min-w-0 break-words">{med.maker}</dd>
-                      </div>
-                      <div className="flex gap-2">
-                        <dt className="font-semibold text-[#0f261f] shrink-0 w-18">Use</dt>
-                        <dd className="min-w-0 break-words">{med.use}</dd>
-                      </div>
-                    </dl>
+                      <dl className="border-t border-[#ebf2ee] pt-2.5 sm:pt-3 space-y-1 sm:space-y-1.5 text-[12.5px] sm:text-sm text-[#466159]">
+                        <div className="flex gap-2">
+                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Salt</dt>
+                          <dd className="min-w-0 break-words">{med.generic}</dd>
+                        </div>
+                        <div className="flex gap-2">
+                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Brand</dt>
+                          <dd className="min-w-0 break-words">{med.brand}</dd>
+                        </div>
+                        <div className="flex gap-2">
+                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Company</dt>
+                          <dd className="min-w-0 break-words">{med.maker}</dd>
+                        </div>
+                        <div className="flex gap-2">
+                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Use</dt>
+                          <dd className="min-w-0 break-words">{med.use}</dd>
+                        </div>
+                      </dl>
 
-                    <div className="mt-auto pt-4">
-                      <div className="border-t border-[#ebf2ee] pt-3 flex items-baseline justify-between gap-2 text-xs sm:text-[13px] tabular-nums">
-                        <span className="font-mono font-medium text-[#072e23]">
-                          MRP ₹{med.mrp}
-                        </span>
-                        <span className="text-[#466159]">{med.packSize}</span>
+                      <div className="mt-auto pt-3 sm:pt-4">
+                        <div className="border-t border-[#ebf2ee] pt-2.5 sm:pt-3 flex items-baseline justify-between gap-2 text-[12px] sm:text-[13px] tabular-nums">
+                          <span className="font-mono font-medium text-[#072e23]">
+                            MRP ₹{med.mrp}
+                          </span>
+                          <span className="text-[#466159]">{med.packSize}</span>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {filtered.length > INITIAL_VISIBLE_MEDS && (
+                <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                  {remainingCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((c) => c + LOAD_MORE_STEP)}
+                      className="px-5 sm:px-6 py-2 sm:py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors tabular-nums cursor-pointer"
+                    >
+                      Show More ({Math.min(LOAD_MORE_STEP, remainingCount)} more)
+                    </button>
+                  )}
+                  {visibleCount > INITIAL_VISIBLE_MEDS && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVisibleCount(INITIAL_VISIBLE_MEDS);
+                        document
+                          .getElementById('medicines')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="px-4 sm:px-5 py-2 sm:py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-[13px] sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      Show Less
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
           )}
 
-          <p className="mt-8 text-xs sm:text-sm text-[#466159] max-w-3xl">
+          <p className="mt-6 sm:mt-8 text-[11.5px] sm:text-sm text-[#466159] max-w-3xl leading-relaxed">
             Product images are indicative. Always verify medicine name, expiry date, and printed batch MRP at the counter, and take medicines only on the advice of a doctor or pharmacist.
           </p>
         </section>
 
         {/* Consulting Doctors Information */}
-        <section id="doctors" className="scroll-mt-20">
-          <div className="mb-6">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight">
+        <section id="doctors" className="scroll-mt-18">
+          <div className="mb-4 sm:mb-6">
+            <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
               Doctors Information
             </h2>
-            <p className="text-sm text-[#466159] mt-1">
+            <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
               Consultation schedule near Gupta Medical — please confirm availability before visiting.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
             {doctors.map((doc) => (
               <article
                 key={doc.id}
-                className="bg-white border border-[#d4e4dc] rounded-2xl p-6 flex flex-col"
+                className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-6 flex flex-col"
               >
-                <div className="flex items-start gap-4 mb-4">
+                <div className="flex items-start gap-3 sm:gap-4 mb-3 sm:mb-4">
                   <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0"
+                    className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-white shrink-0"
                     style={{ backgroundColor: doc.accentColor }}
                     aria-hidden="true"
                   >
-                    <Stethoscope className="w-6 h-6" />
+                    <Stethoscope className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-lg font-bold text-[#072e23] leading-snug">
+                    <h3 className="text-[15.5px] sm:text-lg font-bold text-[#072e23] leading-snug">
                       {doc.name}
                     </h3>
-                    <p className="text-xs font-medium text-[#466159] mt-0.5">
+                    <p className="text-[11.5px] sm:text-xs font-medium text-[#466159] mt-0.5">
                       {doc.qualification}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-sm font-semibold text-[#0b6b4f] mb-2">
+                <p className="text-[13px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                   {doc.specialty}
                 </p>
-                <p className="text-sm text-[#466159] leading-relaxed mb-4">
+                <p className="text-[12.5px] sm:text-sm text-[#466159] leading-relaxed mb-3 sm:mb-4">
                   {doc.focus}
                 </p>
 
-                <div className="mt-auto border-t border-[#ebf2ee] pt-3.5 space-y-1 text-xs text-[#0f261f] tabular-nums">
+                <div className="mt-auto border-t border-[#ebf2ee] pt-3 space-y-1 text-[11.5px] sm:text-xs text-[#0f261f] tabular-nums">
                   <p className="font-semibold">{doc.days}</p>
                   <p className="flex items-center gap-1.5 text-[#466159]">
                     <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -428,67 +523,67 @@ export default function App() {
         </section>
 
         {/* Shop Details */}
-        <section id="shop-details" className="scroll-mt-20">
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight mb-6">
+        <section id="shop-details" className="scroll-mt-18">
+          <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight mb-4 sm:mb-6">
             Shop Details
           </h2>
 
-          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 Registered Pharmacist
               </h3>
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-3">
                 <div
-                  className="w-14 h-16 rounded-lg bg-[#e8f2ed] border border-[#d4e4dc] flex items-center justify-center text-[#0b6b4f] shrink-0"
+                  className="w-12 h-14 sm:w-14 sm:h-16 rounded-lg bg-[#e8f2ed] border border-[#d4e4dc] flex items-center justify-center text-[#0b6b4f] shrink-0"
                   aria-hidden="true"
                 >
-                  <UserRound className="w-6 h-6" />
+                  <UserRound className="w-5 h-5 sm:w-6 sm:h-6" />
                 </div>
-                <div className="text-sm text-[#0f261f] leading-relaxed min-w-0">
+                <div className="text-[12.5px] sm:text-sm text-[#0f261f] leading-relaxed min-w-0">
                   <p className="font-semibold">{shop.pharmacist}</p>
-                  <p className="text-[#466159] text-xs mt-1">{shop.regno}</p>
+                  <p className="text-[#466159] text-[11.5px] sm:text-xs mt-0.5 sm:mt-1">{shop.regno}</p>
                 </div>
               </div>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 Drug Licence
               </h3>
-              <p className="text-sm text-[#0f261f] whitespace-pre-line leading-relaxed">
+              <p className="text-[12.5px] sm:text-sm text-[#0f261f] whitespace-pre-line leading-relaxed">
                 {shop.licences}
               </p>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 Store &amp; Owner
               </h3>
-              <p className="text-sm text-[#0f261f] leading-relaxed">{shop.owner}</p>
+              <p className="text-[12.5px] sm:text-sm text-[#0f261f] leading-relaxed">{shop.owner}</p>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 Address
               </h3>
-              <p className="text-sm text-[#0f261f] leading-relaxed">
+              <p className="text-[12.5px] sm:text-sm text-[#0f261f] leading-relaxed">
                 {shop.address}
               </p>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 Opening Hours
               </h3>
-              <p className="text-sm text-[#0f261f] leading-relaxed">{shop.hours}</p>
+              <p className="text-[12.5px] sm:text-sm text-[#0f261f] leading-relaxed">{shop.hours}</p>
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-[#0b6b4f] mb-2">
+              <h3 className="text-[12.5px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
                 GST &amp; Billing
               </h3>
-              <p className="text-sm text-[#0f261f] leading-relaxed">{shop.gst}</p>
+              <p className="text-[12.5px] sm:text-sm text-[#0f261f] leading-relaxed">{shop.gst}</p>
             </div>
           </div>
         </section>
@@ -497,21 +592,21 @@ export default function App() {
         {!scanMode && (
           <>
             {/* Contact Section */}
-            <section id="contact" className="scroll-mt-20">
-              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <section id="contact" className="scroll-mt-18">
+              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
                 <div>
-                  <h2 className="text-2xl font-bold text-[#072e23] tracking-tight">
+                  <h2 className="text-[18px] sm:text-2xl font-bold text-[#072e23] tracking-tight">
                     Contact {shop.name}
                   </h2>
-                  <p className="text-sm text-[#466159] mt-1">
+                  <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
                     Visit our counter directly or use directions below for store navigation.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
                   {phoneDigits && (
                     <a
                       href={`tel:${phoneDigits}`}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
                     >
                       <Phone className="w-4 h-4" aria-hidden="true" />
                       Call {shop.phone}
@@ -522,7 +617,7 @@ export default function App() {
                       href={waUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
                     >
                       <MessageCircle className="w-4 h-4" aria-hidden="true" />
                       WhatsApp
@@ -532,7 +627,7 @@ export default function App() {
                     href={mapsUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#d92d38] hover:bg-[#be222c] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#d92d38] hover:bg-[#be222c] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
                   >
                     <MapPin className="w-4 h-4" aria-hidden="true" />
                     Get Directions
@@ -550,26 +645,26 @@ export default function App() {
             />
 
             {/* Terms & Conditions */}
-            <section id="terms" className="scroll-mt-20">
-              <div className="mb-6">
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#072e23] tracking-tight">
+            <section id="terms" className="scroll-mt-18">
+              <div className="mb-4 sm:mb-6">
+                <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
                   Terms &amp; Conditions
                 </h2>
-                <p className="text-sm text-[#466159] mt-1">
+                <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
                   Important information for customers visiting {shop.name}.
                 </p>
               </div>
 
-              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
+              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4 sm:gap-y-6">
                 {TERMS_ITEMS.map((item, idx) => (
-                  <div key={item.title} className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-[#072e23]">
+                  <div key={item.title} className="space-y-1">
+                    <h3 className="text-[13px] sm:text-sm font-bold text-[#072e23]">
                       <span className="font-mono text-[#0b6b4f] mr-1.5 tabular-nums">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>
                       {item.title}
                     </h3>
-                    <p className="text-sm text-[#466159] leading-relaxed">
+                    <p className="text-[12.5px] sm:text-sm text-[#466159] leading-relaxed">
                       {item.body}
                     </p>
                   </div>
@@ -582,7 +677,7 @@ export default function App() {
 
       {/* Customer-only Footer (minimal in QR scan mode) */}
       {!scanMode && (
-      <footer className="bg-[#072e23] text-[#cbe3d8] py-8 px-5 sm:px-8 mt-auto">
+      <footer className="bg-[#072e23] text-[#cbe3d8] py-7 sm:py-8 px-4 sm:px-8 mt-auto">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
           <div>
             <p className="font-semibold text-white">{shop.name}</p>
