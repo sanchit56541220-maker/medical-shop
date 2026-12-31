@@ -160,8 +160,13 @@ export default function App() {
           ? `Signed in as ${u.email}. Live sync enabled.`
           : `Signed in as ${u.email} (read-only for live database).`,
       );
-    } catch {
-      notify('Sign-in was cancelled or blocked.', 'error');
+    } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/unauthorized-domain') {
+        notify(`Add ${window.location.hostname} in Firebase Auth Authorized domains to enable live sign-in.`, 'error');
+      } else {
+        notify('Sign-in was cancelled or blocked.', 'error');
+      }
     }
   };
 
