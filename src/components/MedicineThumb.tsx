@@ -5,9 +5,10 @@ interface MedicineThumbProps {
   name: string;
   image?: string;
   artKey?: MedicineArtKey;
+  size?: 'default' | 'sm';
 }
 
-function CustomPackArt({ artKey }: { artKey: MedicineArtKey }) {
+export function CustomPackArt({ artKey }: { artKey: MedicineArtKey }) {
   switch (artKey) {
     case 'ibuprofen':
       return (
@@ -103,11 +104,15 @@ function CustomPackArt({ artKey }: { artKey: MedicineArtKey }) {
   }
 }
 
-export function MedicineThumb({ name, image, artKey }: MedicineThumbProps) {
+export function MedicineThumb({ name, image, artKey, size = 'default' }: MedicineThumbProps) {
   const [failed, setFailed] = useState(false);
+  const sizeClass =
+    size === 'sm'
+      ? 'w-12 h-9 sm:w-14 sm:h-[42px]'
+      : 'w-20 h-[60px] sm:w-24 sm:h-[72px]';
 
   return (
-    <div className="w-20 h-[60px] sm:w-24 sm:h-[72px] shrink-0 overflow-hidden rounded-lg bg-[#eef3ef] border border-[#e3ede7]">
+    <div className={`${sizeClass} shrink-0 overflow-hidden rounded-lg bg-[#eef3ef] border border-[#e3ede7]`}>
       {image && !failed ? (
         <img
           src={image}

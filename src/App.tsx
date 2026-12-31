@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Clock,
-  MapPin,
   MessageCircle,
+  PackagePlus,
   Phone,
   Search,
   Stethoscope,
@@ -14,15 +15,37 @@ import {
   MEDICINES_DATA,
   SHOP_DATA,
   TERMS_ITEMS,
+  type MedicineRecord,
 } from './data/catalog';
+import { auth, signInWithGoogle, signOutAccount } from './lib/firebase';
+import {
+  checkIsAdminUser,
+  deleteMedicineDoc,
+  fetchMedicinesOnce,
+  replaceAllMedicines,
+  updateMedicineQuantity,
+  upsertMedicine,
+} from './services/storeService';
+import {
+  DEFAULT_SHOP,
+  type MedicineRecord as CloudMedicineRecord,
+  type ShopDetails as CloudShopDetails,
+} from './types/store';
 import { MedicalCross } from './components/MedicalCross';
 import { MedicineThumb } from './components/MedicineThumb';
+import {
+  ManageStockModal,
+  type MedicineFormValues,
+} from './components/ManageStockModal';
 import { QrCodeSection } from './components/QrCodeSection';
 
 type StockFilter = 'all' | 'in' | 'out' | 'rx';
 
 const INITIAL_VISIBLE_MEDS = 4;
 const LOAD_MORE_STEP = 4;
+const LOCAL_CATALOG_KEY = 'gupta_medical_catalog_v1';
+
+const BUILT_IN_BY_ID = new Map(MEDICINES_DATA.map((m) => [m.id, m]));
 
 function readScanMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -34,11 +57,136 @@ function cleanDigits(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+function makeMedicineId(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  const suffix = Date.now().toString(36).slice(-5);
+  return `${slug || 'med'}-${suffix}`;
+}
+
+function formatNowLabel(): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date());
+  } catch {
+    return 'Just now';
+  }
+}
+
+function hydrateMedicine(raw: Partial<MedicineRecord> & { id: string }): MedicineRecord {
+  const builtIn = BUILT_IN_BY_ID.get(raw.id);
+  return {
+    id: raw.id,
+    name: String(raw.name ?? builtIn?.name ?? 'Medicine'),
+    generic: String(raw.generic ?? builtIn?.generic ?? ''),
+    brand: String(raw.brand ?? builtIn?.brand ?? ''),
+    maker: String(raw.maker ?? builtIn?.maker ?? ''),
+    use: String(raw.use ?? builtIn?.use ?? ''),
+    packSize: String(raw.packSize ?? builtIn?.packSize ?? 'Standard pack'),
+    qty: Math.max(0, Math.floor(Number(raw.qty ?? 0))),
+    mrp: String(raw.mrp ?? builtIn?.mrp ?? '0'),
+    rx: raw.rx === 'Yes' ? 'Yes' : 'No',
+    // Always re-attach fresh Vite-bundled image by ID so rebuilds never break URLs
+    image: builtIn?.image,
+    artKey: raw.artKey ?? builtIn?.artKey ?? 'metformin',
+  };
+}
+
+function loadLocalCatalog(): { medicines: MedicineRecord[]; updatedLabel: string } {
+  try {
+    const raw = localStorage.getItem(LOCAL_CATALOG_KEY);
+    if (!raw) return { medicines: MEDICINES_DATA, updatedLabel: SHOP_DATA.updatedLabel };
+    const parsed = JSON.parse(raw) as {
+      medicines?: Array<Partial<MedicineRecord> & { id: string }>;
+      updatedLabel?: string;
+    };
+    if (!Array.isArray(parsed.medicines)) {
+      return { medicines: MEDICINES_DATA, updatedLabel: SHOP_DATA.updatedLabel };
+    }
+    return {
+      medicines: parsed.medicines
+        .filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string')
+        .map((m) => hydrateMedicine(m)),
+      updatedLabel:
+        typeof parsed.updatedLabel === 'string' && parsed.updatedLabel
+          ? parsed.updatedLabel
+          : SHOP_DATA.updatedLabel,
+    };
+  } catch {
+    return { medicines: MEDICINES_DATA, updatedLabel: SHOP_DATA.updatedLabel };
+  }
+}
+
+function saveLocalCatalog(medicines: MedicineRecord[], updatedLabel: string): void {
+  try {
+    // Strip Vite-bundled image paths before caching locally
+    const serializable = medicines.map(({ image: _image, ...rest }) => rest);
+    localStorage.setItem(
+      LOCAL_CATALOG_KEY,
+      JSON.stringify({ medicines: serializable, updatedLabel }),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function toCloudMedicine(med: MedicineRecord): CloudMedicineRecord {
+  return {
+    id: med.id,
+    name: med.name,
+    generic: med.generic,
+    brand: med.brand,
+    maker: med.maker,
+    use: med.use,
+    qty: med.qty,
+    mrp: med.mrp,
+    ptr: '',
+    ptc: '',
+    rx: med.rx,
+  };
+}
+
+function toCloudShopFallback(): CloudShopDetails {
+  return {
+    ...DEFAULT_SHOP,
+    name: SHOP_DATA.name,
+    owner: SHOP_DATA.owner,
+    address: SHOP_DATA.address,
+    phone: SHOP_DATA.phone,
+    whatsapp: SHOP_DATA.whatsapp,
+    hours: SHOP_DATA.hours,
+    gst: SHOP_DATA.gst,
+    licences: SHOP_DATA.licences,
+    pharmacist: SHOP_DATA.pharmacist,
+    regno: SHOP_DATA.regno,
+    demo: false,
+  };
+}
+
 export default function App() {
+  const initialLocal = useMemo(() => loadLocalCatalog(), []);
+  const [medicines, setMedicines] = useState<MedicineRecord[]>(initialLocal.medicines);
+  const [updatedLabel, setUpdatedLabel] = useState<string>(initialLocal.updatedLabel);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MEDS);
   const [scanMode, setScanMode] = useState<boolean>(readScanMode);
+  const [manageOpen, setManageOpen] = useState(false);
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const qtyTimersRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const sync = () => setScanMode(readScanMode());
@@ -50,15 +198,213 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      if (user) {
+        const admin = await checkIsAdminUser(user);
+        setIsAdmin(admin);
+      } else {
+        setIsAdmin(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Load latest cloud-synced medicines once on mount when available
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const cloudMeds = await fetchMedicinesOnce();
+        if (!active || cloudMeds.length === 0) return;
+        const localMeta = new Map(loadLocalCatalog().medicines.map((m) => [m.id, m]));
+        const merged = cloudMeds
+          .map((cm) => {
+            const local = localMeta.get(cm.id);
+            return hydrateMedicine({
+              ...cm,
+              packSize: local?.packSize,
+              artKey: local?.artKey,
+            });
+          })
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setMedicines(merged);
+      } catch {
+        // Offline or Firestore unreachable — fall back quietly to local catalog
+      }
+    })();
+    return () => {
+      active = false;
+      Object.values(qtyTimersRef.current).forEach((timerId) => window.clearTimeout(timerId));
+    };
+  }, []);
+
+  const persistMedicines = (next: MedicineRecord[]) => {
+    const label = formatNowLabel();
+    setMedicines(next);
+    setUpdatedLabel(label);
+    saveLocalCatalog(next, label);
+  };
+
+  const handleSignIn = async () => {
+    setSyncError(null);
+    setSyncMessage(null);
+    try {
+      const user = await signInWithGoogle();
+      const admin = await checkIsAdminUser(user);
+      setAuthUser(user);
+      setIsAdmin(admin);
+      if (admin) {
+        setSyncMessage('Signed in. Live cloud sync is now enabled.');
+      } else {
+        setSyncError('This account can manage stock locally only (not the store admin email).');
+      }
+    } catch {
+      setSyncError(
+        'Google Sign-In could not open on this domain. Changes still save safely on this device.',
+      );
+    }
+  };
+
+  const handleSignOut = async () => {
+    setSyncError(null);
+    setSyncMessage(null);
+    await signOutAccount();
+    setAuthUser(null);
+    setIsAdmin(false);
+  };
+
+  const handleSyncAllToCloud = async () => {
+    if (!authUser || !isAdmin) return;
+    setSyncing(true);
+    setSyncError(null);
+    setSyncMessage(null);
+    try {
+      await replaceAllMedicines(
+        medicines.map(toCloudMedicine),
+        authUser.uid,
+        toCloudShopFallback(),
+      );
+      setSyncMessage(`Synced all ${medicines.length} medicines to live cloud store.`);
+    } catch {
+      setSyncError('Cloud sync failed. Please check your connection and try again.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSaveMedicine = async (values: MedicineFormValues) => {
+    setSyncError(null);
+    setSyncMessage(null);
+    const id = values.id || makeMedicineId(values.name);
+    const existing = medicines.find((m) => m.id === id);
+    const saved = hydrateMedicine({
+      ...existing,
+      ...values,
+      id,
+    });
+    const next = existing
+      ? medicines.map((m) => (m.id === id ? saved : m))
+      : [saved, ...medicines];
+    persistMedicines(next);
+
+    if (authUser && isAdmin) {
+      setSyncing(true);
+      try {
+        await upsertMedicine(toCloudMedicine(saved), authUser.uid, toCloudShopFallback());
+        setSyncMessage(existing ? `Updated "${saved.name}" live.` : `Added "${saved.name}" live.`);
+      } catch {
+        setSyncError('Saved on this device, but cloud sync failed.');
+      } finally {
+        setSyncing(false);
+      }
+    }
+  };
+
+  const handleUpdateQty = (id: string, qty: number) => {
+    const safeQty = Math.max(0, Math.floor(qty));
+    const next = medicines.map((m) => (m.id === id ? { ...m, qty: safeQty } : m));
+    persistMedicines(next);
+
+    if (authUser && isAdmin) {
+      const prevTimer = qtyTimersRef.current[id];
+      if (prevTimer) window.clearTimeout(prevTimer);
+      qtyTimersRef.current[id] = window.setTimeout(async () => {
+        try {
+          await updateMedicineQuantity(id, safeQty);
+        } catch {
+          setSyncError('Quantity saved on this device, but cloud update failed.');
+        }
+      }, 450);
+    }
+  };
+
+  const handleToggleRx = async (id: string) => {
+    const target = medicines.find((m) => m.id === id);
+    if (!target) return;
+    const updated: MedicineRecord = {
+      ...target,
+      rx: target.rx === 'Yes' ? 'No' : 'Yes',
+    };
+    persistMedicines(medicines.map((m) => (m.id === id ? updated : m)));
+
+    if (authUser && isAdmin) {
+      try {
+        await upsertMedicine(toCloudMedicine(updated), authUser.uid, toCloudShopFallback());
+      } catch {
+        setSyncError('Updated locally, but cloud sync failed.');
+      }
+    }
+  };
+
+  const handleDeleteMedicine = async (id: string) => {
+    setSyncError(null);
+    setSyncMessage(null);
+    const removed = medicines.find((m) => m.id === id);
+    const next = medicines.filter((m) => m.id !== id);
+    persistMedicines(next);
+
+    if (authUser && isAdmin) {
+      try {
+        await deleteMedicineDoc(id);
+        if (removed) setSyncMessage(`Removed "${removed.name}" live.`);
+      } catch {
+        setSyncError('Removed on this device, but cloud delete failed.');
+      }
+    }
+  };
+
+  const handleResetDefaults = async () => {
+    setSyncError(null);
+    setSyncMessage(null);
+    persistMedicines(MEDICINES_DATA);
+    if (authUser && isAdmin) {
+      setSyncing(true);
+      try {
+        await replaceAllMedicines(
+          MEDICINES_DATA.map(toCloudMedicine),
+          authUser.uid,
+          toCloudShopFallback(),
+        );
+        setSyncMessage('Reset live cloud store to default 12 medicines.');
+      } catch {
+        setSyncError('Reset locally, but cloud sync failed.');
+      } finally {
+        setSyncing(false);
+      }
+    }
+  };
+
   const openScanMode = () => {
     setScanMode(true);
+    setManageOpen(false);
     const nextUrl = `${window.location.pathname}?view=scan`;
     window.history.pushState({}, '', nextUrl);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const shop = SHOP_DATA;
-  const medicines = MEDICINES_DATA;
   const doctors = DOCTORS_DATA;
 
   const phoneDigits = cleanDigits(shop.phone);
@@ -66,9 +412,6 @@ export default function App() {
   const waUrl = waDigits
     ? `https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}`
     : '';
-  const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-    `${shop.name} ${shop.address}`.trim(),
-  )}`;
 
   const inStockTotal = useMemo(
     () => medicines.filter((m) => m.qty > 0).length,
@@ -154,17 +497,6 @@ export default function App() {
               </>
             )}
           </nav>
-
-          {!scanMode && (
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-semibold text-white bg-[#0b6b4f] hover:bg-[#08563f] rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Directions
-            </a>
-          )}
         </div>
       </header>
 
@@ -231,13 +563,26 @@ export default function App() {
       <main className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 ${scanMode ? 'py-6 sm:py-10 space-y-10 sm:space-y-12' : 'py-8 sm:py-14 space-y-12 sm:space-y-18'}`}>
         {/* Medicines Catalog */}
         <section id="medicines" className="scroll-mt-18">
-          <div className="mb-4 sm:mb-5">
-            <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
-              Medicines
-            </h2>
-            <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 tabular-nums">
-              {`Showing ${visibleMedicines.length} of ${filtered.length} · ${inStockTotal} of ${medicines.length} in stock · Updated ${shop.updatedLabel}`}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4 sm:mb-5">
+            <div>
+              <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
+                Medicines
+              </h2>
+              <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 tabular-nums">
+                {`Showing ${visibleMedicines.length} of ${filtered.length} · ${inStockTotal} of ${medicines.length} in stock · Updated ${updatedLabel}`}
+              </p>
+            </div>
+
+            {!scanMode && (
+              <button
+                type="button"
+                onClick={() => setManageOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 bg-[#072e23] hover:bg-[#0b4736] text-white text-[12.5px] sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              >
+                <PackagePlus className="w-4 h-4" aria-hidden="true" />
+                Manage Stock
+              </button>
+            )}
           </div>
 
           <div
@@ -599,7 +944,7 @@ export default function App() {
                     Contact {shop.name}
                   </h2>
                   <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
-                    Visit our counter directly or use directions below for store navigation.
+                    Visit our counter directly or call/message us for medicine availability.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
@@ -623,15 +968,6 @@ export default function App() {
                       WhatsApp
                     </a>
                   )}
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#d92d38] hover:bg-[#be222c] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    <MapPin className="w-4 h-4" aria-hidden="true" />
-                    Get Directions
-                  </a>
                 </div>
               </div>
             </section>
@@ -705,6 +1041,27 @@ export default function App() {
           </div>
         </div>
       </footer>
+      )}
+
+      {!scanMode && (
+        <ManageStockModal
+          open={manageOpen}
+          onClose={() => setManageOpen(false)}
+          medicines={medicines}
+          authEmail={authUser?.email ?? null}
+          isAdmin={isAdmin}
+          syncing={syncing}
+          syncMessage={syncMessage}
+          syncError={syncError}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
+          onSyncAllToCloud={handleSyncAllToCloud}
+          onSaveMedicine={handleSaveMedicine}
+          onUpdateQty={handleUpdateQty}
+          onToggleRx={handleToggleRx}
+          onDeleteMedicine={handleDeleteMedicine}
+          onResetDefaults={handleResetDefaults}
+        />
       )}
     </div>
   );
