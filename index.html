@@ -8,6 +8,19 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d92d38'%3E%3Cpath d='M8.5 2h7v6.5H22v7h-6.5V22h-7v-6.5H2v-7h6.5V2z'/%3E%3C/svg%3E"
     />
+    <script>
+      (function () {
+        if (!/\.github\.io$/i.test(window.location.hostname)) return;
+        if (/\/docs(\/|$)/.test(window.location.pathname)) return;
+        document.addEventListener('DOMContentLoaded', function () {
+          var raw = document.querySelector('script[src="/src/main.tsx"]');
+          if (!raw) return;
+          var base = window.location.pathname.replace(/\/index\.html$/i, '/');
+          if (base.charAt(base.length - 1) !== '/') base += '/';
+          window.location.replace(base + 'docs/' + window.location.search + window.location.hash);
+        });
+      })();
+    </script>
     <title>MedDesk — Medical Store &amp; Owner Panel</title>
     <meta
       name="description"
