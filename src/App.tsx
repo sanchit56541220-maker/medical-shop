@@ -88,6 +88,8 @@ function hydrateMedicine(raw: Partial<MedicineRecord> & { id: string }): Medicin
     packSize: String(raw.packSize ?? builtIn?.packSize ?? 'Standard pack'),
     qty: Math.max(0, Math.floor(Number(raw.qty ?? 0))),
     mrp: String(raw.mrp ?? builtIn?.mrp ?? '0'),
+    costPrice: String(raw.costPrice ?? builtIn?.costPrice ?? '').trim(),
+    sellingPrice: String(raw.sellingPrice ?? builtIn?.sellingPrice ?? '').trim(),
     rx: raw.rx === 'Yes' ? 'Yes' : 'No',
     // Always re-attach fresh Vite-bundled image by ID so rebuilds never break URLs
     image: builtIn?.image,
@@ -143,8 +145,8 @@ function toCloudMedicine(med: MedicineRecord): CloudMedicineRecord {
     use: med.use,
     qty: med.qty,
     mrp: med.mrp,
-    ptr: '',
-    ptc: '',
+    ptr: med.costPrice ?? '',
+    ptc: med.sellingPrice ?? '',
     rx: med.rx,
   };
 }
@@ -189,12 +191,12 @@ export default function App() {
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
 
   useEffect(() => {
-    if (HERO_SLIDES.length <= 1) return;
+    if (HERO_SLIDES.length <= 1 || adminLockOpen || manageOpen) return;
     const intervalId = window.setInterval(() => {
       setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
     }, 3200);
     return () => window.clearInterval(intervalId);
-  }, []);
+  }, [adminLockOpen, manageOpen]);
 
   const focusMedicineSearch = () => {
     document
@@ -231,6 +233,8 @@ export default function App() {
             const local = localMeta.get(cm.id);
             return hydrateMedicine({
               ...cm,
+              costPrice: cm.ptr || local?.costPrice || '',
+              sellingPrice: cm.ptc || local?.sellingPrice || '',
               packSize: local?.packSize,
               artKey: local?.artKey,
             });
@@ -786,9 +790,11 @@ export default function App() {
                 className="bg-white border border-[#d4e4dc] rounded-2xl overflow-hidden scroll-mt-20"
               >
                 <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 sm:px-6 py-2.5 bg-[#edf4f0] border-b border-[#d4e4dc] text-[11.5px] font-semibold uppercase tracking-wide text-[#466159]">
-                  <span className="col-span-7">Medicine &amp; Details</span>
+                  <span className="col-span-6">Medicine &amp; Details</span>
                   <span className="col-span-3">Availability</span>
-                  <span className="col-span-2 text-right">MRP</span>
+                  <span className="col-span-3 text-right">
+                    {adminUnlocked ? 'Cost · Sell · MRP' : 'Price / MRP'}
+                  </span>
                 </div>
 
                 <ul className="divide-y divide-[#e6efea]">
@@ -797,12 +803,17 @@ export default function App() {
                     const detailsLine = [med.generic, med.brand, med.maker]
                       .filter(Boolean)
                       .join(' · ');
+                    const sellNum = parseFloat(med.sellingPrice || '');
+                    const mrpNum = parseFloat(med.mrp || '');
+                    const hasSelling = Boolean(med.sellingPrice) && Number.isFinite(sellNum) && sellNum > 0;
+                    const hasDiscount = hasSelling && Number.isFinite(mrpNum) && mrpNum > sellNum;
+
                     return (
                       <li
                         key={med.id}
                         className="px-4 sm:px-6 py-3.5 sm:py-4 hover:bg-[#f7fbf9] transition-colors grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 sm:items-center"
                       >
-                        <div className="sm:col-span-7 min-w-0 flex items-start gap-3">
+                        <div className="sm:col-span-6 min-w-0 flex items-start gap-3">
                           <span className="font-mono text-[11px] sm:text-xs font-medium text-[#6c857d] pt-0.5 tabular-nums shrink-0 w-5">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
@@ -839,23 +850,43 @@ export default function App() {
                           >
                             {inStock ? `In stock · ${med.qty} units` : 'Out of stock'}
                           </span>
-                          <span className="text-[11.5px] sm:text-xs text-[#557068] sm:hidden">
-                            MRP <span className="font-mono font-semibold text-[#072e23]">₹{med.mrp}</span>
-                          </span>
-                        </div>
-
-                        <div className="hidden sm:flex sm:col-span-2 flex-col items-end text-right tabular-nums">
-                          <span className="font-mono text-[14px] font-semibold text-[#072e23]">
-                            ₹{med.mrp}
-                          </span>
-                          <span className="text-[11.5px] text-[#557068]">
+                          <span className="text-[11.5px] text-[#557068] hidden sm:inline">
                             {med.packSize}
                           </span>
                         </div>
 
-                        <p className="pl-8 text-[11.5px] text-[#557068] sm:hidden">
-                          {med.packSize}
-                        </p>
+                        <div className="pl-8 sm:pl-0 sm:col-span-3 flex flex-wrap sm:flex-col items-baseline sm:items-end justify-between gap-x-3 gap-y-0.5 sm:text-right tabular-nums">
+                          <div className="flex flex-wrap items-baseline sm:justify-end gap-x-2 gap-y-0.5">
+                            {hasSelling ? (
+                              <>
+                                <span className="font-mono text-[13.5px] sm:text-[15px] font-bold text-[#072e23]">
+                                  ₹{med.sellingPrice}
+                                </span>
+                                <span
+                                  className={`font-mono text-[11.5px] text-[#6c857d] ${
+                                    hasDiscount ? 'line-through' : ''
+                                  }`}
+                                >
+                                  MRP ₹{med.mrp}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-mono text-[13.5px] sm:text-[14.5px] font-semibold text-[#072e23]">
+                                MRP ₹{med.mrp}
+                              </span>
+                            )}
+                          </div>
+
+                          {adminUnlocked && med.costPrice && (
+                            <span className="text-[11px] font-mono font-medium text-[#466159]">
+                              Cost ₹{med.costPrice}
+                            </span>
+                          )}
+
+                          <span className="text-[11.5px] text-[#557068] sm:hidden">
+                            {med.packSize}
+                          </span>
+                        </div>
                       </li>
                     );
                   })}

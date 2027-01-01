@@ -39,6 +39,8 @@ export interface MedicineRecord {
   packSize: string;
   qty: number;
   mrp: string;
+  costPrice?: string;
+  sellingPrice?: string;
   rx: RxStatus;
   image?: string;
   artKey?: MedicineArtKey;

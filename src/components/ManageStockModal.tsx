@@ -33,6 +33,8 @@ export interface MedicineFormValues {
   packSize: string;
   qty: number;
   mrp: string;
+  costPrice: string;
+  sellingPrice: string;
   rx: RxStatus;
   artKey: MedicineArtKey;
 }
@@ -67,6 +69,8 @@ const EMPTY_FORM: MedicineFormValues = {
   packSize: 'Strip of 10 tablets',
   qty: 20,
   mrp: '',
+  costPrice: '',
+  sellingPrice: '',
   rx: 'No',
   artKey: 'ibuprofen',
 };
@@ -141,6 +145,8 @@ export function ManageStockModal({
       packSize: med.packSize || 'Standard pack',
       qty: med.qty,
       mrp: med.mrp,
+      costPrice: med.costPrice ?? '',
+      sellingPrice: med.sellingPrice ?? '',
       rx: med.rx,
       artKey: med.artKey ?? 'metformin',
     });
@@ -158,6 +164,8 @@ export function ManageStockModal({
     }
     const parsedQty = Math.max(0, Math.min(FIELD_LIMITS.maxQty, Math.floor(Number(qtyInput) || 0)));
     const cleanMrp = form.mrp.replace(/[^\d.]/g, '').slice(0, FIELD_LIMITS.price);
+    const cleanCost = form.costPrice.replace(/[^\d.]/g, '').slice(0, FIELD_LIMITS.price);
+    const cleanSelling = form.sellingPrice.replace(/[^\d.]/g, '').slice(0, FIELD_LIMITS.price);
 
     setSaving(true);
     setFormError('');
@@ -172,6 +180,8 @@ export function ManageStockModal({
         packSize: form.packSize.trim().slice(0, 60) || 'Standard pack',
         qty: parsedQty,
         mrp: cleanMrp || '0',
+        costPrice: cleanCost,
+        sellingPrice: cleanSelling,
         rx: form.rx,
         artKey: form.artKey,
       });
@@ -376,27 +386,37 @@ export function ManageStockModal({
                               {med.name}
                             </h3>
                             <span className="font-mono text-[12px] font-semibold text-[#072e23] shrink-0 tabular-nums">
-                              ₹{med.mrp}
+                              MRP ₹{med.mrp}
                             </span>
                           </div>
-                            <p className="text-[11.5px] text-[#557068] truncate mt-0.5">
-                              {med.generic || med.brand || med.use || 'General medicine'}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] font-semibold">
-                              <span className={inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'}>
-                                {inStock ? 'In Stock' : 'Out of Stock'}
+                          <p className="text-[11.5px] text-[#557068] truncate mt-0.5">
+                            {med.generic || med.brand || med.use || 'General medicine'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] font-semibold tabular-nums">
+                            <span className={inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'}>
+                              {inStock ? 'In Stock' : 'Out of Stock'}
+                            </span>
+                            {med.costPrice && (
+                              <span className="text-[#466159] font-mono">
+                                Cost ₹{med.costPrice}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => onToggleRx(med.id)}
-                                className={`underline decoration-dotted cursor-pointer ${
-                                  med.rx === 'Yes' ? 'text-[#9a5c00]' : 'text-[#557068]'
-                                }`}
-                                title="Click to toggle Rx requirement"
-                              >
-                                {med.rx === 'Yes' ? 'Rx Required' : 'No Rx'}
-                              </button>
-                            </div>
+                            )}
+                            {med.sellingPrice && (
+                              <span className="text-[#074231] font-mono">
+                                Sell ₹{med.sellingPrice}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onToggleRx(med.id)}
+                              className={`underline decoration-dotted cursor-pointer ${
+                                med.rx === 'Yes' ? 'text-[#9a5c00]' : 'text-[#557068]'
+                              }`}
+                              title="Click to toggle Rx requirement"
+                            >
+                              {med.rx === 'Yes' ? 'Rx Required' : 'No Rx'}
+                            </button>
+                          </div>
                         </div>
 
                         {/* Stock Controls Row */}
@@ -590,7 +610,80 @@ export function ManageStockModal({
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#072e23] mb-1">
+                      Cost Price (₹)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      maxLength={FIELD_LIMITS.price}
+                      value={form.costPrice}
+                      onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+                      placeholder="Purchase rate"
+                      className="w-full px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#072e23] mb-1">
+                      Selling Price (₹)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      maxLength={FIELD_LIMITS.price}
+                      value={form.sellingPrice}
+                      onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
+                      placeholder="Sale rate"
+                      className="w-full px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#072e23] mb-1">
+                      MRP (₹) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      inputMode="decimal"
+                      maxLength={FIELD_LIMITS.price}
+                      value={form.mrp}
+                      onChange={(e) => setForm({ ...form, mrp: e.target.value })}
+                      placeholder="e.g., 35"
+                      className="w-full px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {(() => {
+                  const cost = parseFloat(form.costPrice);
+                  const sell = parseFloat(form.sellingPrice);
+                  const mrpNum = parseFloat(form.mrp);
+                  const hasMargin = Number.isFinite(cost) && Number.isFinite(sell) && cost >= 0 && sell > 0;
+                  const hasDisc = Number.isFinite(sell) && Number.isFinite(mrpNum) && mrpNum > sell && sell > 0;
+                  if (!hasMargin && !hasDisc) return null;
+                  const margin = hasMargin ? sell - cost : 0;
+                  return (
+                    <p className="sm:col-span-2 text-[12px] font-medium text-[#466159] tabular-nums -mt-1">
+                      {hasMargin && (
+                        <span className={margin >= 0 ? 'text-[#0b6b4f]' : 'text-[#c2242f]'}>
+                          {`Profit per unit: ₹${margin.toFixed(2).replace(/\.00$/, '')}`}
+                        </span>
+                      )}
+                      {hasMargin && hasDisc && <span> · </span>}
+                      {hasDisc && (
+                        <span>
+                          {`Discount vs MRP: ₹${(mrpNum - sell).toFixed(2).replace(/\.00$/, '')} off`}
+                        </span>
+                      )}
+                    </p>
+                  );
+                })()}
+
+                <div className="sm:col-span-2">
                   <label className="block text-[12px] font-semibold text-[#072e23] mb-1">
                     Stock Quantity *
                   </label>
@@ -601,23 +694,7 @@ export function ManageStockModal({
                     max={FIELD_LIMITS.maxQty}
                     value={qtyInput}
                     onChange={(e) => setQtyInput(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-semibold text-[#072e23] mb-1">
-                    MRP (₹) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    inputMode="decimal"
-                    maxLength={FIELD_LIMITS.price}
-                    value={form.mrp}
-                    onChange={(e) => setForm({ ...form, mrp: e.target.value })}
-                    placeholder="e.g., 35"
-                    className="w-full px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
+                    className="w-full sm:w-48 px-3.5 py-2 bg-white border border-[#c7dbd1] rounded-lg text-[13.5px] font-mono text-[#0f261f] focus:border-[#0b6b4f] focus:outline-none tabular-nums"
                   />
                 </div>
 
