@@ -392,20 +392,16 @@ export function ManageStockModal({
                           <p className="text-[11.5px] text-[#557068] truncate mt-0.5">
                             {med.generic || med.brand || med.use || 'General medicine'}
                           </p>
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[11px] font-semibold tabular-nums">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] font-semibold tabular-nums">
                             <span className={inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'}>
                               {inStock ? 'In Stock' : 'Out of Stock'}
                             </span>
-                            {med.costPrice && (
-                              <span className="text-[#466159] font-mono">
-                                Cost ₹{med.costPrice}
-                              </span>
-                            )}
-                            {med.sellingPrice && (
-                              <span className="text-[#074231] font-mono">
-                                Sell ₹{med.sellingPrice}
-                              </span>
-                            )}
+                            <span className="text-[#466159] font-mono">
+                              Cost {med.costPrice ? `₹${med.costPrice}` : '—'}
+                            </span>
+                            <span className="text-[#074231] font-mono">
+                              Sell {med.sellingPrice ? `₹${med.sellingPrice}` : '—'}
+                            </span>
                             <button
                               type="button"
                               onClick={() => onToggleRx(med.id)}
