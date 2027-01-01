@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  Clock,
+  Lock,
+  LockOpen,
   MessageCircle,
-  PackagePlus,
   Phone,
   Search,
-  Stethoscope,
   UserRound,
   X,
 } from 'lucide-react';
 import {
-  DOCTORS_DATA,
   MEDICINES_DATA,
   SHOP_DATA,
   TERMS_ITEMS,
@@ -32,12 +30,11 @@ import {
   type ShopDetails as CloudShopDetails,
 } from './types/store';
 import { MedicalCross } from './components/MedicalCross';
-import { MedicineThumb } from './components/MedicineThumb';
 import {
   ManageStockModal,
   type MedicineFormValues,
 } from './components/ManageStockModal';
-import { QrCodeSection } from './components/QrCodeSection';
+import { AdminLockModal } from './components/AdminLockModal';
 
 type StockFilter = 'all' | 'in' | 'out' | 'rx';
 
@@ -46,12 +43,11 @@ const LOAD_MORE_STEP = 4;
 const LOCAL_CATALOG_KEY = 'gupta_medical_catalog_v1';
 
 const BUILT_IN_BY_ID = new Map(MEDICINES_DATA.map((m) => [m.id, m]));
-
-function readScanMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  return params.get('view') === 'scan' || window.location.hash === '#scan';
-}
+const HERO_SLIDES = MEDICINES_DATA.filter((m) => Boolean(m.image)).map((m) => ({
+  id: m.id,
+  name: m.name,
+  image: m.image as string,
+}));
 
 function cleanDigits(value: string): string {
   return value.replace(/\D/g, '');
@@ -177,8 +173,10 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MEDS);
-  const [scanMode, setScanMode] = useState<boolean>(readScanMode);
   const [manageOpen, setManageOpen] = useState(false);
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminLockOpen, setAdminLockOpen] = useState(false);
+  const [adminLockMode, setAdminLockMode] = useState<'auto' | 'generate'>('auto');
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -187,16 +185,25 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const qtyTimersRef = useRef<Record<string, number>>({});
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
 
   useEffect(() => {
-    const sync = () => setScanMode(readScanMode());
-    window.addEventListener('popstate', sync);
-    window.addEventListener('hashchange', sync);
-    return () => {
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener('hashchange', sync);
-    };
+    if (HERO_SLIDES.length <= 1) return;
+    const intervalId = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 3200);
+    return () => window.clearInterval(intervalId);
   }, []);
+
+  const focusMedicineSearch = () => {
+    document
+      .getElementById('medicines')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+    }, 320);
+  };
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -396,16 +403,7 @@ export default function App() {
     }
   };
 
-  const openScanMode = () => {
-    setScanMode(true);
-    setManageOpen(false);
-    const nextUrl = `${window.location.pathname}?view=scan`;
-    window.history.pushState({}, '', nextUrl);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
   const shop = SHOP_DATA;
-  const doctors = DOCTORS_DATA;
 
   const phoneDigits = cleanDigits(shop.phone);
   const waDigits = cleanDigits(shop.whatsapp);
@@ -450,7 +448,7 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#d4e4dc]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
-            href={scanMode ? '#medicines' : '#top'}
+            href="#top"
             className="flex items-center gap-2 text-[15px] sm:text-lg font-bold tracking-tight text-[#072e23] whitespace-nowrap shrink-0"
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -460,7 +458,7 @@ export default function App() {
 
           <nav
             aria-label="Primary navigation"
-            className={`${scanMode ? 'flex gap-3.5 sm:gap-7' : 'hidden md:flex gap-7'} items-center text-xs sm:text-sm font-medium text-[#466159]`}
+            className="hidden md:flex gap-7 items-center text-xs sm:text-sm font-medium text-[#466159]"
           >
             <a
               href="#medicines"
@@ -469,76 +467,111 @@ export default function App() {
               Medicines
             </a>
             <a
-              href="#doctors"
-              className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
-            >
-              Doctors
-            </a>
-            <a
               href="#shop-details"
               className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
             >
               Shop Details
             </a>
-            {!scanMode && (
-              <>
-                <a
-                  href="#qr-code"
-                  className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
-                >
-                  QR Code
-                </a>
-                <a
-                  href="#contact"
-                  className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
-                >
-                  Contact
-                </a>
-              </>
-            )}
+            <a
+              href="#contact"
+              className="hover:text-[#072e23] transition-colors whitespace-nowrap shrink-0"
+            >
+              Contact
+            </a>
           </nav>
         </div>
       </header>
 
-      {/* Hero Section (hidden in QR scan mode so only Medicines, Doctors & Shop Details show) */}
-      {!scanMode && (
+      {/* Hero Section */}
       <section
         id="top"
-        className="bg-[#072e23] text-white pt-9 sm:pt-18 overflow-hidden"
+        className="relative bg-[#072e23] text-white pt-9 sm:pt-18 overflow-hidden"
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 pb-7 sm:pb-12">
-          <div className="max-w-2xl flex flex-col justify-center">
-            <p className="text-xs sm:text-sm text-[#9ccab6] mb-2 sm:mb-3">
-              {shop.hours}
-              <span aria-hidden="true"> · </span>
-              <span>Main Market Road</span>
-            </p>
-            <h1 className="text-[clamp(1.65rem,4.4vw,3.3rem)] font-bold leading-[1.15] tracking-[-0.02em] text-white mb-3 sm:mb-4">
-              {shop.name}
-            </h1>
-            <p className="text-[13.5px] sm:text-base text-[#cbe3d8] leading-relaxed max-w-xl mb-6 sm:mb-7">
-              Check medicine availability, salt composition, general use, consulting doctor timings, and store details before visiting the counter.
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <a
-                href="#medicines"
-                className="px-4 sm:px-6 py-2.5 sm:py-3 bg-[#d92d38] hover:bg-[#be222c] text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                Search Medicines
-              </a>
-              <a
-                href="#doctors"
-                className="px-4 sm:px-6 py-2.5 sm:py-3 border border-white/30 hover:border-white/60 text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                View Doctors
-              </a>
+        {/* Auto-changing medicine photo slideshow behind the dark green hero overlay */}
+        {HERO_SLIDES.length > 0 && (
+          <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+            {HERO_SLIDES.map((slide, idx) => {
+              const isActive = idx === heroSlideIdx;
+              return (
+                <img
+                  key={slide.id}
+                  src={slide.image}
+                  alt=""
+                  className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-1000 ease-in-out ${
+                    isActive
+                      ? 'opacity-45 sm:opacity-55 scale-[1.03]'
+                      : 'opacity-0 scale-100'
+                  }`}
+                />
+              );
+            })}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#072e23]/94 via-[#072e23]/78 to-[#072e23]/48" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#072e23]/90 via-transparent to-[#072e23]/45" />
+          </div>
+        )}
+
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pb-7 sm:pb-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="max-w-2xl flex flex-col justify-center">
+              <p className="text-xs sm:text-sm text-[#a6d4bf] mb-2 sm:mb-3">
+                {shop.hours}
+                <span aria-hidden="true"> · </span>
+                <span>Main Market Road</span>
+              </p>
+              <h1 className="text-[clamp(1.65rem,4.4vw,3.3rem)] font-bold leading-[1.15] tracking-[-0.02em] text-white mb-3 sm:mb-4 drop-shadow-xs">
+                {shop.name}
+              </h1>
+              <p className="text-[13.5px] sm:text-base text-[#d8ece3] leading-relaxed max-w-xl mb-6 sm:mb-7">
+                Check medicine availability, salt composition, general use, and complete store details before visiting the counter.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={focusMedicineSearch}
+                  className="inline-flex items-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 bg-[#d92d38] hover:bg-[#be222c] text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Search className="w-4 h-4" aria-hidden="true" />
+                  Search Medicines
+                </button>
+                <a
+                  href="#shop-details"
+                  className="px-4 sm:px-6 py-2.5 sm:py-3 border border-white/40 hover:border-white/75 bg-[#072e23]/35 text-white font-semibold text-[13px] sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  Shop Details
+                </a>
+              </div>
             </div>
+
+            {HERO_SLIDES.length > 0 && (
+              <div className="flex flex-col items-start md:items-end gap-2 shrink-0">
+                <p className="text-[11.5px] sm:text-xs font-medium text-[#cbe3d8] bg-[#072e23]/65 backdrop-blur-[2px] px-3 py-1 rounded-md border border-white/15">
+                  {HERO_SLIDES[heroSlideIdx]?.name}
+                </p>
+                <div className="flex items-center gap-1.5" role="tablist" aria-label="Featured medicine slides">
+                  {HERO_SLIDES.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === heroSlideIdx}
+                      aria-label={`Show ${slide.name}`}
+                      onClick={() => setHeroSlideIdx(idx)}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        idx === heroSlideIdx
+                          ? 'w-5 bg-[#5ee0a8]'
+                          : 'w-1.5 bg-white/45 hover:bg-white/75'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Continuous ECG heartbeat line */}
         <svg
-          className="w-full h-10 sm:h-14 block"
+          className="relative z-10 w-full h-10 sm:h-14 block"
           viewBox="0 0 1400 56"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -546,7 +579,7 @@ export default function App() {
           <path
             d="M0 32H380l18-18 22 36 22-46 22 28H880l18-18 22 36 22-46 22 28H1400"
             fill="none"
-            stroke="rgba(94,224,168,0.18)"
+            stroke="rgba(94,224,168,0.22)"
             strokeWidth="2"
           />
           <path
@@ -558,9 +591,8 @@ export default function App() {
           />
         </svg>
       </section>
-      )}
 
-      <main className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 ${scanMode ? 'py-6 sm:py-10 space-y-10 sm:space-y-12' : 'py-8 sm:py-14 space-y-12 sm:space-y-18'}`}>
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8 sm:py-14 space-y-12 sm:space-y-18">
         {/* Medicines Catalog */}
         <section id="medicines" className="scroll-mt-18">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-4 sm:mb-5">
@@ -573,16 +605,34 @@ export default function App() {
               </p>
             </div>
 
-            {!scanMode && (
-              <button
-                type="button"
-                onClick={() => setManageOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 bg-[#072e23] hover:bg-[#0b4736] text-white text-[12.5px] sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-              >
-                <PackagePlus className="w-4 h-4" aria-hidden="true" />
-                Manage Stock
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (adminUnlocked) {
+                  setManageOpen(true);
+                } else {
+                  setAdminLockMode('auto');
+                  setAdminLockOpen(true);
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-white text-[12.5px] sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs ${
+                adminUnlocked
+                  ? 'bg-[#0b6b4f] hover:bg-[#08563f]'
+                  : 'bg-[#072e23] hover:bg-[#0b4736]'
+              }`}
+            >
+              {adminUnlocked ? (
+                <>
+                  <LockOpen className="w-4 h-4 text-[#93f0c8]" aria-hidden="true" />
+                  Admin Panel
+                </>
+              ) : (
+                <>
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                  Admin Lock
+                </>
+              )}
+            </button>
           </div>
 
           <div
@@ -658,43 +708,63 @@ export default function App() {
             })}
           </div>
 
-          <div className="relative max-w-xl mb-6 sm:mb-7">
-            <Search
-              className="w-4 h-4 text-[#466159] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setVisibleCount(INITIAL_VISIBLE_MEDS);
-              }}
-              placeholder="Search medicine name, salt, brand, or illness"
-              aria-label="Search medicines"
-              className="w-full pl-10 pr-10 py-2.5 sm:py-3 bg-white border border-[#c7dbd1] rounded-xl text-[13.5px] sm:text-[15px] text-[#0f261f] placeholder:text-[#6c857d] focus:border-[#0b6b4f] focus:outline-none"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              searchInputRef.current?.blur();
+              document
+                .getElementById('medicines-list')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }}
+            className="flex items-stretch gap-2 max-w-2xl mb-5 sm:mb-6"
+          >
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-4 h-4 text-[#466159] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                ref={searchInputRef}
+                id="medicine-search"
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
                   setVisibleCount(INITIAL_VISIBLE_MEDS);
                 }}
-                aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#466159] hover:text-[#072e23] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+                placeholder="Search medicine name, salt, brand, or illness"
+                aria-label="Search medicines"
+                className="w-full pl-10 pr-10 py-2.5 sm:py-3 bg-white border border-[#c7dbd1] rounded-xl text-[13.5px] sm:text-[15px] text-[#0f261f] placeholder:text-[#6c857d] focus:border-[#0b6b4f] focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setVisibleCount(INITIAL_VISIBLE_MEDS);
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#466159] hover:text-[#072e23] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="px-4 sm:px-5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-[13px] sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
 
           {filtered.length === 0 ? (
-            <div className="bg-white border border-[#d4e4dc] rounded-2xl p-10 text-center">
-              <p className="text-base font-semibold text-[#072e23] mb-1">
+            <div className="bg-white border border-[#d4e4dc] rounded-2xl p-8 sm:p-10 text-center">
+              <p className="text-sm sm:text-base font-semibold text-[#072e23] mb-1">
                 This medicine is not in the current list
               </p>
-              <p className="text-sm text-[#466159] mb-5">
+              <p className="text-[12.5px] sm:text-sm text-[#466159] mb-5">
                 Please try a different spelling, search by salt name, or ask at the Gupta Medical counter.
               </p>
               <button
@@ -711,71 +781,85 @@ export default function App() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-                {visibleMedicines.map((med) => {
-                  const inStock = med.qty > 0;
-                  return (
-                    <article
-                      key={med.id}
-                      className="group bg-white border border-[#d4e4dc] rounded-2xl p-3.5 sm:p-5 flex flex-col transition-transform duration-150 hover:-translate-y-0.5"
-                    >
-                      <div className="flex items-start gap-3 sm:gap-3.5 mb-3">
-                        <MedicineThumb
-                          name={med.name}
-                          image={med.image}
-                          artKey={med.artKey}
-                        />
+              <div
+                id="medicines-list"
+                className="bg-white border border-[#d4e4dc] rounded-2xl overflow-hidden scroll-mt-20"
+              >
+                <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 sm:px-6 py-2.5 bg-[#edf4f0] border-b border-[#d4e4dc] text-[11.5px] font-semibold uppercase tracking-wide text-[#466159]">
+                  <span className="col-span-7">Medicine &amp; Details</span>
+                  <span className="col-span-3">Availability</span>
+                  <span className="col-span-2 text-right">MRP</span>
+                </div>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold mb-0.5 sm:mb-1">
-                            <span
-                              className={`tabular-nums ${
-                                inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'
-                              }`}
-                            >
-                              {inStock ? `In stock · ${med.qty} units` : 'Out of stock'}
-                            </span>
-                            {med.rx === 'Yes' && (
-                              <span className="text-[#8a5300]">Rx required</span>
+                <ul className="divide-y divide-[#e6efea]">
+                  {visibleMedicines.map((med, idx) => {
+                    const inStock = med.qty > 0;
+                    const detailsLine = [med.generic, med.brand, med.maker]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <li
+                        key={med.id}
+                        className="px-4 sm:px-6 py-3.5 sm:py-4 hover:bg-[#f7fbf9] transition-colors grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 sm:items-center"
+                      >
+                        <div className="sm:col-span-7 min-w-0 flex items-start gap-3">
+                          <span className="font-mono text-[11px] sm:text-xs font-medium text-[#6c857d] pt-0.5 tabular-nums shrink-0 w-5">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <h3 className="text-[14.5px] sm:text-[15.5px] font-bold text-[#072e23] leading-snug">
+                                {med.name}
+                              </h3>
+                              {med.rx === 'Yes' && (
+                                <span className="text-[11px] font-semibold text-[#8a5300]">
+                                  · Rx required
+                                </span>
+                              )}
+                            </div>
+                            {detailsLine && (
+                              <p className="text-[12px] sm:text-[13px] text-[#466159] mt-0.5 leading-snug break-words">
+                                {detailsLine}
+                              </p>
+                            )}
+                            {med.use && (
+                              <p className="text-[12px] sm:text-[12.5px] text-[#5c756d] mt-0.5 leading-snug break-words">
+                                <span className="font-semibold text-[#0f261f]">Use: </span>
+                                {med.use}
+                              </p>
                             )}
                           </div>
+                        </div>
 
-                          <h3 className="text-[14.5px] sm:text-[17px] font-bold text-[#072e23] leading-snug">
-                            {med.name}
-                          </h3>
-                        </div>
-                      </div>
-
-                      <dl className="border-t border-[#ebf2ee] pt-2.5 sm:pt-3 space-y-1 sm:space-y-1.5 text-[12.5px] sm:text-sm text-[#466159]">
-                        <div className="flex gap-2">
-                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Salt</dt>
-                          <dd className="min-w-0 break-words">{med.generic}</dd>
-                        </div>
-                        <div className="flex gap-2">
-                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Brand</dt>
-                          <dd className="min-w-0 break-words">{med.brand}</dd>
-                        </div>
-                        <div className="flex gap-2">
-                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Company</dt>
-                          <dd className="min-w-0 break-words">{med.maker}</dd>
-                        </div>
-                        <div className="flex gap-2">
-                          <dt className="font-semibold text-[#0f261f] shrink-0 w-15 sm:w-18">Use</dt>
-                          <dd className="min-w-0 break-words">{med.use}</dd>
-                        </div>
-                      </dl>
-
-                      <div className="mt-auto pt-3 sm:pt-4">
-                        <div className="border-t border-[#ebf2ee] pt-2.5 sm:pt-3 flex items-baseline justify-between gap-2 text-[12px] sm:text-[13px] tabular-nums">
-                          <span className="font-mono font-medium text-[#072e23]">
-                            MRP ₹{med.mrp}
+                        <div className="sm:col-span-3 pl-8 sm:pl-0 flex sm:flex-col items-center sm:items-start justify-between gap-2 text-[12px] sm:text-[13px] tabular-nums">
+                          <span
+                            className={`font-semibold ${
+                              inStock ? 'text-[#0b6b4f]' : 'text-[#c2242f]'
+                            }`}
+                          >
+                            {inStock ? `In stock · ${med.qty} units` : 'Out of stock'}
                           </span>
-                          <span className="text-[#466159]">{med.packSize}</span>
+                          <span className="text-[11.5px] sm:text-xs text-[#557068] sm:hidden">
+                            MRP <span className="font-mono font-semibold text-[#072e23]">₹{med.mrp}</span>
+                          </span>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
+
+                        <div className="hidden sm:flex sm:col-span-2 flex-col items-end text-right tabular-nums">
+                          <span className="font-mono text-[14px] font-semibold text-[#072e23]">
+                            ₹{med.mrp}
+                          </span>
+                          <span className="text-[11.5px] text-[#557068]">
+                            {med.packSize}
+                          </span>
+                        </div>
+
+                        <p className="pl-8 text-[11.5px] text-[#557068] sm:hidden">
+                          {med.packSize}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
 
               {filtered.length > INITIAL_VISIBLE_MEDS && (
@@ -809,62 +893,8 @@ export default function App() {
           )}
 
           <p className="mt-6 sm:mt-8 text-[11.5px] sm:text-sm text-[#466159] max-w-3xl leading-relaxed">
-            Product images are indicative. Always verify medicine name, expiry date, and printed batch MRP at the counter, and take medicines only on the advice of a doctor or pharmacist.
+            Always verify medicine name, expiry date, and printed batch MRP at the counter, and take medicines only on the advice of a doctor or pharmacist.
           </p>
-        </section>
-
-        {/* Consulting Doctors Information */}
-        <section id="doctors" className="scroll-mt-18">
-          <div className="mb-4 sm:mb-6">
-            <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
-              Doctors Information
-            </h2>
-            <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
-              Consultation schedule near Gupta Medical — please confirm availability before visiting.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-            {doctors.map((doc) => (
-              <article
-                key={doc.id}
-                className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-6 flex flex-col"
-              >
-                <div className="flex items-start gap-3 sm:gap-4 mb-3 sm:mb-4">
-                  <div
-                    className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-white shrink-0"
-                    style={{ backgroundColor: doc.accentColor }}
-                    aria-hidden="true"
-                  >
-                    <Stethoscope className="w-5 h-5 sm:w-6 sm:h-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-[15.5px] sm:text-lg font-bold text-[#072e23] leading-snug">
-                      {doc.name}
-                    </h3>
-                    <p className="text-[11.5px] sm:text-xs font-medium text-[#466159] mt-0.5">
-                      {doc.qualification}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-[13px] sm:text-sm font-semibold text-[#0b6b4f] mb-1.5 sm:mb-2">
-                  {doc.specialty}
-                </p>
-                <p className="text-[12.5px] sm:text-sm text-[#466159] leading-relaxed mb-3 sm:mb-4">
-                  {doc.focus}
-                </p>
-
-                <div className="mt-auto border-t border-[#ebf2ee] pt-3 space-y-1 text-[11.5px] sm:text-xs text-[#0f261f] tabular-nums">
-                  <p className="font-semibold">{doc.days}</p>
-                  <p className="flex items-center gap-1.5 text-[#466159]">
-                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{doc.timings}</span>
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
         </section>
 
         {/* Shop Details */}
@@ -933,86 +963,72 @@ export default function App() {
           </div>
         </section>
 
-        {/* Full-site sections hidden in QR scan mode */}
-        {!scanMode && (
-          <>
-            {/* Contact Section */}
-            <section id="contact" className="scroll-mt-18">
-              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
-                <div>
-                  <h2 className="text-[18px] sm:text-2xl font-bold text-[#072e23] tracking-tight">
-                    Contact {shop.name}
-                  </h2>
-                  <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
-                    Visit our counter directly or call/message us for medicine availability.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
-                  {phoneDigits && (
-                    <a
-                      href={`tel:${phoneDigits}`}
-                      className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <Phone className="w-4 h-4" aria-hidden="true" />
-                      Call {shop.phone}
-                    </a>
-                  )}
-                  {waUrl && (
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                      WhatsApp
-                    </a>
-                  )}
-                </div>
-              </div>
-            </section>
+        {/* Contact Section */}
+        <section id="contact" className="scroll-mt-18">
+          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+            <div>
+              <h2 className="text-[18px] sm:text-2xl font-bold text-[#072e23] tracking-tight">
+                Contact {shop.name}
+              </h2>
+              <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
+                Visit our counter directly or call/message us for medicine availability.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+              {phoneDigits && (
+                <a
+                  href={`tel:${phoneDigits}`}
+                  className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#0b6b4f] hover:bg-[#08563f] text-white text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Phone className="w-4 h-4" aria-hidden="true" />
+                  Call {shop.phone}
+                </a>
+              )}
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 border border-[#0b6b4f] text-[#0b6b4f] hover:bg-[#e8f3ee] text-[13px] sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
+        </section>
 
-            {/* Printable QR Code opening focused Scan View */}
-            <QrCodeSection
-              shopName={shop.name}
-              hours={shop.hours}
-              address={shop.address}
-              onPreviewScan={openScanMode}
-            />
+        {/* Terms & Conditions */}
+        <section id="terms" className="scroll-mt-18">
+          <div className="mb-4 sm:mb-6">
+            <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
+              Terms &amp; Conditions
+            </h2>
+            <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
+              Important information for customers visiting {shop.name}.
+            </p>
+          </div>
 
-            {/* Terms & Conditions */}
-            <section id="terms" className="scroll-mt-18">
-              <div className="mb-4 sm:mb-6">
-                <h2 className="text-[20px] sm:text-3xl font-bold text-[#072e23] tracking-tight">
-                  Terms &amp; Conditions
-                </h2>
-                <p className="text-[12.5px] sm:text-sm text-[#466159] mt-0.5 sm:mt-1">
-                  Important information for customers visiting {shop.name}.
+          <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4 sm:gap-y-6">
+            {TERMS_ITEMS.map((item, idx) => (
+              <div key={item.title} className="space-y-1">
+                <h3 className="text-[13px] sm:text-sm font-bold text-[#072e23]">
+                  <span className="font-mono text-[#0b6b4f] mr-1.5 tabular-nums">
+                    {String(idx + 1).padStart(2, '0')}.
+                  </span>
+                  {item.title}
+                </h3>
+                <p className="text-[12.5px] sm:text-sm text-[#466159] leading-relaxed">
+                  {item.body}
                 </p>
               </div>
-
-              <div className="bg-white border border-[#d4e4dc] rounded-2xl p-4 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4 sm:gap-y-6">
-                {TERMS_ITEMS.map((item, idx) => (
-                  <div key={item.title} className="space-y-1">
-                    <h3 className="text-[13px] sm:text-sm font-bold text-[#072e23]">
-                      <span className="font-mono text-[#0b6b4f] mr-1.5 tabular-nums">
-                        {String(idx + 1).padStart(2, '0')}.
-                      </span>
-                      {item.title}
-                    </h3>
-                    <p className="text-[12.5px] sm:text-sm text-[#466159] leading-relaxed">
-                      {item.body}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
+            ))}
+          </div>
+        </section>
       </main>
 
-      {/* Customer-only Footer (minimal in QR scan mode) */}
-      {!scanMode && (
+      {/* Customer Footer */}
       <footer className="bg-[#072e23] text-[#cbe3d8] py-7 sm:py-8 px-4 sm:px-8 mt-auto">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
           <div>
@@ -1023,14 +1039,8 @@ export default function App() {
             <a href="#medicines" className="hover:text-white transition-colors whitespace-nowrap">
               Medicines
             </a>
-            <a href="#doctors" className="hover:text-white transition-colors whitespace-nowrap">
-              Doctors
-            </a>
             <a href="#shop-details" className="hover:text-white transition-colors whitespace-nowrap">
               Shop Details
-            </a>
-            <a href="#qr-code" className="hover:text-white transition-colors whitespace-nowrap">
-              QR Code
             </a>
             <a href="#contact" className="hover:text-white transition-colors whitespace-nowrap">
               Contact
@@ -1041,28 +1051,59 @@ export default function App() {
           </div>
         </div>
       </footer>
-      )}
 
-      {!scanMode && (
-        <ManageStockModal
-          open={manageOpen}
-          onClose={() => setManageOpen(false)}
-          medicines={medicines}
-          authEmail={authUser?.email ?? null}
-          isAdmin={isAdmin}
-          syncing={syncing}
-          syncMessage={syncMessage}
-          syncError={syncError}
-          onSignIn={handleSignIn}
-          onSignOut={handleSignOut}
-          onSyncAllToCloud={handleSyncAllToCloud}
-          onSaveMedicine={handleSaveMedicine}
-          onUpdateQty={handleUpdateQty}
-          onToggleRx={handleToggleRx}
-          onDeleteMedicine={handleDeleteMedicine}
-          onResetDefaults={handleResetDefaults}
-        />
-      )}
+      <AdminLockModal
+        open={adminLockOpen}
+        initialMode={adminLockMode}
+        onClose={() => setAdminLockOpen(false)}
+        onUnlocked={() => {
+          setAdminLockOpen(false);
+          setAdminUnlocked(true);
+          setManageOpen(true);
+        }}
+        onGoogleUnlock={async () => {
+          const user = await signInWithGoogle();
+          const admin = await checkIsAdminUser(user);
+          setAuthUser(user);
+          setIsAdmin(admin);
+          if (admin) {
+            setSyncMessage('Signed in. Live cloud sync is now enabled.');
+            setAdminLockOpen(false);
+            setAdminUnlocked(true);
+            setManageOpen(true);
+            return true;
+          }
+          return false;
+        }}
+      />
+
+      <ManageStockModal
+        open={manageOpen && adminUnlocked}
+        onClose={() => setManageOpen(false)}
+        medicines={medicines}
+        authEmail={authUser?.email ?? null}
+        isAdmin={isAdmin}
+        syncing={syncing}
+        syncMessage={syncMessage}
+        syncError={syncError}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+        onSyncAllToCloud={handleSyncAllToCloud}
+        onSaveMedicine={handleSaveMedicine}
+        onUpdateQty={handleUpdateQty}
+        onToggleRx={handleToggleRx}
+        onDeleteMedicine={handleDeleteMedicine}
+        onResetDefaults={handleResetDefaults}
+        onLock={() => {
+          setManageOpen(false);
+          setAdminUnlocked(false);
+        }}
+        onChangeCredentials={() => {
+          setManageOpen(false);
+          setAdminLockMode('generate');
+          setAdminLockOpen(true);
+        }}
+      />
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Cloud,
   CloudOff,
+  KeyRound,
+  Lock,
   LogIn,
   LogOut,
   Minus,
@@ -18,18 +20,8 @@ import {
   type RxStatus,
 } from '../data/catalog';
 import { FIELD_LIMITS } from '../types/store';
-import { CustomPackArt, MedicineThumb } from './MedicineThumb';
 
 type ModalTab = 'list' | 'form';
-
-const ART_OPTIONS: Array<{ key: MedicineArtKey; label: string }> = [
-  { key: 'ibuprofen', label: 'Tablets' },
-  { key: 'azithromycin', label: 'Blister Pack' },
-  { key: 'antacid', label: 'Bottle / Syrup' },
-  { key: 'vitamin-d3', label: 'Softgels' },
-  { key: 'ointment', label: 'Tube / Cream' },
-  { key: 'metformin', label: 'SR Pack' },
-];
 
 export interface MedicineFormValues {
   id?: string;
@@ -62,6 +54,8 @@ interface ManageStockModalProps {
   onToggleRx: (id: string) => Promise<void> | void;
   onDeleteMedicine: (id: string) => Promise<void> | void;
   onResetDefaults: () => Promise<void> | void;
+  onLock?: () => void;
+  onChangeCredentials?: () => void;
 }
 
 const EMPTY_FORM: MedicineFormValues = {
@@ -94,6 +88,8 @@ export function ManageStockModal({
   onToggleRx,
   onDeleteMedicine,
   onResetDefaults,
+  onLock,
+  onChangeCredentials,
 }: ManageStockModalProps) {
   const [tab, setTab] = useState<ModalTab>('list');
   const [search, setSearch] = useState('');
@@ -374,22 +370,15 @@ export function ManageStockModal({
                         key={med.id}
                         className="bg-white border border-[#d4e4dc] rounded-xl p-3 sm:p-3.5 flex flex-col gap-2.5"
                       >
-                        <div className="flex items-start gap-3">
-                          <MedicineThumb
-                            name={med.name}
-                            image={med.image}
-                            artKey={med.artKey}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-[13.5px] sm:text-sm font-bold text-[#072e23] leading-snug">
-                                {med.name}
-                              </h3>
-                              <span className="font-mono text-[12px] font-semibold text-[#072e23] shrink-0 tabular-nums">
-                                ₹{med.mrp}
-                              </span>
-                            </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-[13.5px] sm:text-sm font-bold text-[#072e23] leading-snug">
+                              {med.name}
+                            </h3>
+                            <span className="font-mono text-[12px] font-semibold text-[#072e23] shrink-0 tabular-nums">
+                              ₹{med.mrp}
+                            </span>
+                          </div>
                             <p className="text-[11.5px] text-[#557068] truncate mt-0.5">
                               {med.generic || med.brand || med.use || 'General medicine'}
                             </p>
@@ -408,7 +397,6 @@ export function ManageStockModal({
                                 {med.rx === 'Yes' ? 'Rx Required' : 'No Rx'}
                               </button>
                             </div>
-                          </div>
                         </div>
 
                         {/* Stock Controls Row */}
@@ -656,33 +644,6 @@ export function ManageStockModal({
                     ))}
                   </div>
                 </div>
-
-                <div className="sm:col-span-2">
-                  <span className="block text-[12px] font-semibold text-[#072e23] mb-1.5">
-                    Pack Icon Style
-                  </span>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {ART_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => setForm({ ...form, artKey: opt.key })}
-                        className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                          form.artKey === opt.key
-                            ? 'border-[#0b6b4f] bg-[#e7f5ee] ring-1 ring-[#0b6b4f]'
-                            : 'border-[#d4e4dc] bg-white hover:border-[#0b6b4f]'
-                        }`}
-                      >
-                        <div className="w-full aspect-[4/3] rounded overflow-hidden">
-                          <CustomPackArt artKey={opt.key} />
-                        </div>
-                        <span className="text-[10.5px] font-medium text-[#0f261f] leading-tight">
-                          {opt.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-[#e1ece6]">
@@ -710,45 +671,70 @@ export function ManageStockModal({
 
         {/* Footer */}
         <div className="bg-white border-t border-[#d4e4dc] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-          {confirmReset ? (
-            <div className="flex items-center gap-2 text-[12px]">
-              <span className="font-medium text-[#072e23]">Reset to default 12 medicines?</span>
+          <div className="flex flex-wrap items-center gap-3">
+            {confirmReset ? (
+              <div className="flex items-center gap-2 text-[12px]">
+                <span className="font-medium text-[#072e23]">Reset to default 12 medicines?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetDefaults();
+                    setConfirmReset(false);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-[#c2242f] text-white font-semibold cursor-pointer"
+                >
+                  Yes, Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-2.5 py-1 rounded-md border border-[#c7dbd1] text-[#466159] font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  onResetDefaults();
-                  setConfirmReset(false);
-                }}
-                className="px-2.5 py-1 rounded-md bg-[#c2242f] text-white font-semibold cursor-pointer"
+                onClick={() => setConfirmReset(true)}
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#557068] hover:text-[#072e23] cursor-pointer"
               >
-                Yes, Reset
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reset defaults
               </button>
+            )}
+
+            {onChangeCredentials && (
               <button
                 type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-2.5 py-1 rounded-md border border-[#c7dbd1] text-[#466159] font-semibold cursor-pointer"
+                onClick={onChangeCredentials}
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0b6b4f] hover:text-[#072e23] cursor-pointer"
               >
-                Cancel
+                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                Change ID/Pass
               </button>
-            </div>
-          ) : (
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onLock && (
+              <button
+                type="button"
+                onClick={onLock}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold border border-[#c7dbd1] text-[#072e23] hover:bg-[#eef4f1] rounded-lg cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Lock Admin
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#557068] hover:text-[#072e23] cursor-pointer"
+              onClick={onClose}
+              className="px-4 py-1.5 text-[13px] font-semibold bg-[#072e23] hover:bg-[#0b3e30] text-white rounded-lg cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Reset defaults
+              Done
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 text-[13px] font-semibold bg-[#072e23] hover:bg-[#0b3e30] text-white rounded-lg cursor-pointer"
-          >
-            Done
-          </button>
+          </div>
         </div>
       </div>
     </div>

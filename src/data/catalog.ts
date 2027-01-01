@@ -284,6 +284,6 @@ export const TERMS_ITEMS = [
   },
   {
     title: 'Privacy & No Online Payments',
-    body: 'This website is strictly for viewing medicines, doctor schedules, shop details, and contact information. No online payments, passwords, or personal medical records are collected here.',
+    body: 'This website is strictly for viewing medicines, shop details, and contact information. No online payments, passwords, or personal medical records are collected here.',
   },
 ] as const;
